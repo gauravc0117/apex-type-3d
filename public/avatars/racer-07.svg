@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="stage" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="55%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#03050c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="40%" stop-color="#f59e0b"/>
+      <stop offset="80%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <filter id="shine" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#stage)"/>
+  <!-- Crossed Checkered Racing Flags Behind Trophy -->
+  <g transform="rotate(-24 256 270)">
+    <rect x="242" y="100" width="10" height="280" rx="5" fill="#cbd5e1"/>
+    <rect x="112" y="110" width="132" height="84" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+    <g fill="#0f172a">
+      <rect x="112" y="110" width="33" height="28"/><rect x="178" y="110" width="33" height="28"/>
+      <rect x="145" y="138" width="33" height="28"/><rect x="211" y="138" width="33" height="28"/>
+      <rect x="112" y="166" width="33" height="28"/><rect x="178" y="166" width="33" height="28"/>
+    </g>
+  </g>
+  <g transform="rotate(24 256 270)">
+    <rect x="260" y="100" width="10" height="280" rx="5" fill="#cbd5e1"/>
+    <rect x="268" y="110" width="132" height="84" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
+    <g fill="#0f172a">
+      <rect x="268" y="110" width="33" height="28"/><rect x="334" y="110" width="33" height="28"/>
+      <rect x="301" y="138" width="33" height="28"/><rect x="367" y="138" width="33" height="28"/>
+      <rect x="268" y="166" width="33" height="28"/><rect x="334" y="166" width="33" height="28"/>
+    </g>
+  </g>
+  <!-- Golden Championship Trophy -->
+  <path d="M168 156 C120 156 116 238 168 256 L180 228 C148 218 150 182 174 182 Z" fill="url(#gold)"/>
+  <path d="M344 156 C392 156 396 238 344 256 L332 228 C364 218 362 182 338 182 Z" fill="url(#gold)"/>
+  <path d="M166 130 H346 L326 254 C318 296 286 314 256 314 C226 314 194 296 186 254 Z" fill="url(#gold)" stroke="#fef9c3" stroke-width="5" filter="url(#shine)"/>
+  <rect x="234" y="310" width="44" height="58" fill="url(#gold)"/>
+  <path d="M188 368 H324 L344 416 H168 Z" fill="#1e293b" stroke="#f59e0b" stroke-width="5"/>
+  <polygon points="256,166 270,198 304,202 278,224 286,258 256,240 226,258 234,224 208,202 242,198" fill="#fef08a"/>
+</svg>

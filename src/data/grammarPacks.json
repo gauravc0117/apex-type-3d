@@ -1,0 +1,164 @@
+[
+  {
+    "id": "race",
+    "name": "Race & Cars",
+    "shortLabel": "Race",
+    "badge": "01 • MOTORSPORT",
+    "description": "High-octane racing, engines, turbo boosts, and circuit terminology.",
+    "accentColor": "#FF4D3D",
+    "words": [
+      "turbo", "nitro", "sprint", "drift", "clutch", "apex", "piston", "engine",
+      "vector", "racing", "octane", "boost", "shift", "torque", "chassis", "speed",
+      "spark", "wheel", "steer", "drive", "asphalt", "pedal", "circuit", "ignite",
+      "exhaust", "flame", "garage", "trophy", "legend", "streak", "hyper", "overdrive",
+      "velocity", "spoiler", "burnout", "podium", "victory", "track", "finish",
+      "throttle", "gearbox", "gearshift", "slipstream", "downforce", "grid",
+      "rally", "pitstop", "brake"
+    ]
+  },
+  {
+    "id": "science",
+    "name": "Science & Lab",
+    "shortLabel": "Science",
+    "badge": "02 • PHYSICS & BIO",
+    "description": "Atoms, energy, biology, chemistry elements, and lab experiments.",
+    "accentColor": "#38BDF8",
+    "words": [
+      "atom", "proton", "neutron", "electron", "photon", "quantum", "gravity", "fusion",
+      "fission", "enzyme", "protein", "genome", "helix", "neuron", "tissue", "plasma",
+      "crystal", "element", "carbon", "oxygen", "helium", "isotope", "solvent",
+      "catalyst", "reaction", "energy", "kinetic", "thermal", "optics", "prism",
+      "laser", "magnet", "voltage", "current", "circuit", "formula", "theory",
+      "microbe", "osmosis", "nucleus", "beaker", "flask", "sample", "molecule",
+      "vacuum", "sensor", "motion", "spectrum"
+    ]
+  },
+  {
+    "id": "coding",
+    "name": "Tech & Coding",
+    "shortLabel": "Coding",
+    "badge": "03 • SOFTWARE DEV",
+    "description": "Programming keywords, web servers, algorithms, and clean dev terms.",
+    "accentColor": "#A855F7",
+    "words": [
+      "code", "syntax", "script", "binary", "logic", "array", "object", "string",
+      "number", "boolean", "loop", "function", "method", "module", "import", "export",
+      "server", "client", "socket", "packet", "router", "cache", "memory", "thread",
+      "kernel", "compiler", "runtime", "debug", "branch", "commit", "merge", "deploy",
+      "docker", "cloud", "token", "crypto", "cipher", "hash", "query", "schema",
+      "index", "pixel", "render", "async", "promise", "browser", "terminal", "network"
+    ]
+  },
+  {
+    "id": "space",
+    "name": "Space & Cosmos",
+    "shortLabel": "Space",
+    "badge": "04 • ASTRONOMY",
+    "description": "Galaxies, rockets, planets, moons, and deep cosmos exploration.",
+    "accentColor": "#6366F1",
+    "words": [
+      "planet", "galaxy", "nebula", "cosmos", "quasar", "pulsar", "comet", "meteor",
+      "asteroid", "orbit", "lunar", "solar", "eclipse", "aurora", "zenith", "horizon",
+      "rocket", "shuttle", "capsule", "thrust", "launch", "probe", "rover", "crater",
+      "saturn", "jupiter", "mars", "venus", "mercury", "uranus", "neptune", "titan",
+      "starlight", "supernova", "wormhole", "telescope", "beacon", "apollo", "gravity",
+      "nebulae", "nova", "orbital", "station", "astronaut", "voyager", "stardust", "moonbeam", "equinox"
+    ]
+  },
+  {
+    "id": "nature",
+    "name": "Nature & Earth",
+    "shortLabel": "Nature",
+    "badge": "05 • WILDERNESS",
+    "description": "Oceans, mountains, weather, forests, and wildlife vocabulary.",
+    "accentColor": "#10B981",
+    "words": [
+      "forest", "river", "ocean", "mountain", "valley", "canyon", "glacier", "desert",
+      "jungle", "meadow", "island", "volcano", "geyser", "waterfall", "stream", "breeze",
+      "thunder", "lightning", "monsoon", "rainbow", "sunrise", "sunset", "pebble", "granite",
+      "quartz", "timber", "willow", "cedar", "maple", "orchid", "lotus", "cactus",
+      "coral", "dolphin", "falcon", "eagle", "panther", "tiger", "season", "autumn",
+      "spring", "creek", "brook", "boulder", "savanna", "tundra", "climate", "canopy"
+    ]
+  },
+  {
+    "id": "sports",
+    "name": "Sports & Arena",
+    "shortLabel": "Sports",
+    "badge": "06 • ATHLETICS",
+    "description": "Championships, stadiums, match plays, and Olympic sports action.",
+    "accentColor": "#F59E0B",
+    "words": [
+      "trophy", "medal", "champion", "league", "finals", "playoff", "stadium", "arena",
+      "whistle", "referee", "coach", "captain", "squad", "roster", "strike", "volley",
+      "smash", "dribble", "tackle", "assist", "rebound", "dunk", "keeper", "penalty",
+      "corner", "inning", "wicket", "pitch", "batsman", "serve", "racket", "hurdle",
+      "relay", "marathon", "record", "score", "winner", "match", "warmup", "athlete",
+      "gymnast", "javelin", "archery", "cricket", "soccer", "tennis", "boxing", "sprint"
+    ]
+  },
+  {
+    "id": "gaming",
+    "name": "Gaming & Esports",
+    "shortLabel": "Gaming",
+    "badge": "07 • ARCADE PRO",
+    "description": "Quests, loot, boss fights, combos, and competitive esports lingo.",
+    "accentColor": "#EC4899",
+    "words": [
+      "arcade", "boss", "quest", "level", "combo", "clutch", "respawn", "loot",
+      "shield", "armor", "weapon", "sword", "archer", "wizard", "mage", "knight",
+      "guild", "clan", "raid", "dungeon", "portal", "mana", "stamina", "health",
+      "potion", "scroll", "relic", "badge", "rank", "lobby", "match", "ping",
+      "frame", "hitbox", "stealth", "sniper", "turret", "drone", "radar", "spawn",
+      "avatar", "pixel", "highscore", "console", "headset", "controller", "stream", "victory"
+    ]
+  },
+  {
+    "id": "english",
+    "name": "English & Grammar",
+    "shortLabel": "English",
+    "badge": "08 • LANGUAGE",
+    "description": "Classic English grammar terms, parts of speech, writing, and literature.",
+    "accentColor": "#14B8A6",
+    "words": [
+      "noun", "verb", "adverb", "pronoun", "clause", "phrase", "syntax", "tense",
+      "plural", "active", "passive", "subject", "object", "prefix", "suffix", "idiom",
+      "simile", "metaphor", "sonnet", "stanza", "rhyme", "prose", "novel", "essay",
+      "thesis", "comma", "colon", "period", "hyphen", "quote", "accent", "vowel",
+      "consonant", "syllable", "phonics", "fluent", "diction", "grammar", "lexicon",
+      "vocab", "journal", "editor", "author", "story", "poetry", "verbally", "literal", "context"
+    ]
+  },
+  {
+    "id": "business",
+    "name": "Business & Finance",
+    "shortLabel": "Business",
+    "badge": "09 • STARTUP",
+    "description": "Markets, startups, revenue, strategy, and finance terminology.",
+    "accentColor": "#EAB308",
+    "words": [
+      "market", "profit", "margin", "revenue", "budget", "capital", "equity", "asset",
+      "stock", "share", "dividend", "growth", "scale", "launch", "brand", "client",
+      "vendor", "deal", "pitch", "offer", "contract", "invoice", "ledger", "audit",
+      "credit", "debit", "saving", "invest", "venture", "founder", "leader", "team",
+      "goal", "target", "metric", "report", "agile", "value", "bonus", "trade",
+      "retail", "export", "import", "merger", "startup", "finance", "banking", "agenda"
+    ]
+  },
+  {
+    "id": "daily",
+    "name": "Daily Life",
+    "shortLabel": "Daily",
+    "badge": "10 • EVERYDAY",
+    "description": "Smooth everyday English words from coffee, travel, study, and lifestyle.",
+    "accentColor": "#FB7185",
+    "words": [
+      "morning", "coffee", "breakfast", "kitchen", "recipe", "spice", "flavor", "dinner",
+      "basket", "garden", "window", "mirror", "pillow", "blanket", "candle", "music",
+      "guitar", "cinema", "camera", "travel", "ticket", "train", "airport", "luggage",
+      "hotel", "beach", "bridge", "street", "signal", "friend", "family", "smile",
+      "laugh", "dream", "peace", "focus", "habit", "study", "reading", "writing",
+      "sketch", "photo", "notebook", "evening", "sunset", "walk", "library", "journey"
+    ]
+  }
+]

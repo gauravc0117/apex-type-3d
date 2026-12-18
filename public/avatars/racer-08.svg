@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#082f49"/>
+      <stop offset="55%" stop-color="#060a18"/>
+      <stop offset="100%" stop-color="#020308"/>
+    </radialGradient>
+    <linearGradient id="tank" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="35%" stop-color="#38bdf8"/>
+      <stop offset="70%" stop-color="#0369a1"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="rotate(-18 256 260)">
+    <!-- Twin Nitro Thruster Flame -->
+    <path d="M214 366 C204 426 236 468 256 490 C276 468 308 426 298 366 Z" fill="url(#flame)" filter="url(#glow)"/>
+    <path d="M232 366 C228 408 244 434 256 448 C268 434 284 408 280 366 Z" fill="#ffffff"/>
+    <!-- Nitro Cylinder Bottle -->
+    <path d="M186 172 C186 120 220 96 256 96 C292 96 326 120 326 172 V354 C326 372 312 382 256 382 C200 382 186 372 186 354 Z" fill="url(#tank)" stroke="#7dd3fc" stroke-width="5"/>
+    <!-- Racing Carbon Straps -->
+    <rect x="184" y="216" width="144" height="22" rx="6" fill="#0f172a" stroke="#e2e8f0" stroke-width="3"/>
+    <rect x="184" y="302" width="144" height="22" rx="6" fill="#0f172a" stroke="#e2e8f0" stroke-width="3"/>
+    <!-- Valve & Gauge -->
+    <rect x="236" y="64" width="40" height="36" rx="8" fill="#94a3b8" stroke="#1e293b" stroke-width="4"/>
+    <circle cx="304" cy="82" r="26" fill="#0f172a" stroke="#e2e8f0" stroke-width="5"/>
+    <line x1="304" y1="82" x2="320" y2="68" stroke="#ff4d3d" stroke-width="5" stroke-linecap="round"/>
+    <!-- Bolt Emblem -->
+    <polygon points="266,242 232,286 258,286 244,332 288,274 260,274" fill="#fef08a" filter="url(#glow)"/>
+  </g>
+</svg>

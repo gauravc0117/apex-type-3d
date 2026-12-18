@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="sunset" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="48%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#050814"/>
+    </radialGradient>
+    <linearGradient id="carBody" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff5a3d"/>
+      <stop offset="55%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <filter id="lights" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="#050814"/>
+  <!-- Neon Horizon Circle -->
+  <circle cx="256" cy="236" r="185" fill="url(#sunset)"/>
+  <rect x="60" y="310" width="392" height="10" fill="#050814"/>
+  <rect x="60" y="334" width="392" height="14" fill="#050814"/>
+  <!-- Ground Reflection -->
+  <ellipse cx="256" cy="368" rx="190" ry="30" fill="#ff4d3d" opacity="0.28" filter="url(#lights)"/>
+  <!-- Aggressive Front Widebody Hypercar -->
+  <!-- Rear Wing -->
+  <polygon points="104,196 408,196 426,178 86,178" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+  <!-- Cabin Canopy -->
+  <polygon points="172,208 340,208 312,158 200,158" fill="#090d16" stroke="#94a3b8" stroke-width="4"/>
+  <polygon points="184,204 328,204 306,166 206,166" fill="#0ea5e9" opacity="0.45"/>
+  <!-- Body & Wide Fenders -->
+  <path d="M78 274 L132 214 L380 214 L434 274 L416 334 L96 334 Z" fill="url(#carBody)" stroke="#111827" stroke-width="5"/>
+  <!-- Front Grille & Splitter -->
+  <polygon points="164,284 348,284 334,334 178,334" fill="#090d16"/>
+  <rect x="74" y="330" width="364" height="18" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="4"/>
+  <!-- Blazing Laser Headlights -->
+  <g filter="url(#lights)">
+    <polygon points="94,254 172,268 158,282 96,274" fill="#e0f2fe"/>
+    <polygon points="418,254 340,268 354,282 416,274" fill="#e0f2fe"/>
+    <circle cx="136" cy="268" r="14" fill="#38bdf8" opacity="0.85"/>
+    <circle cx="376" cy="268" r="14" fill="#38bdf8" opacity="0.85"/>
+  </g>
+</svg>

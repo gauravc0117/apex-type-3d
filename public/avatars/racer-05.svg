@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#03050c"/>
+    </radialGradient>
+    <pattern id="carbon" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#111827"/>
+      <rect width="6" height="6" fill="#1e293b"/>
+      <rect x="6" y="6" width="6" height="6" fill="#1e293b"/>
+    </pattern>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="50%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="215" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="4" stroke-dasharray="18 10"/>
+  <!-- Grips -->
+  <path d="M98 185 C74 205 68 290 92 342 C108 370 142 365 152 330 L144 205 Z" fill="#1f2937" stroke="#ef4444" stroke-width="5"/>
+  <path d="M414 185 C438 205 444 290 420 342 C404 370 370 365 360 330 L368 205 Z" fill="#1f2937" stroke="#ef4444" stroke-width="5"/>
+  <!-- Wheel Carbon Chassis -->
+  <path d="M135 162 C180 125 332 125 377 162 L396 290 L355 376 C295 394 217 394 157 376 L116 290 Z" fill="url(#carbon)" stroke="url(#metal)" stroke-width="7"/>
+  <!-- Top Rim + RPM LEDs -->
+  <rect x="172" y="136" width="168" height="24" rx="10" fill="#090d16" stroke="#334155" stroke-width="3"/>
+  <g filter="url(#glow)">
+    <circle cx="192" cy="148" r="6" fill="#22c55e"/>
+    <circle cx="210" cy="148" r="6" fill="#22c55e"/>
+    <circle cx="228" cy="148" r="6" fill="#22c55e"/>
+    <circle cx="246" cy="148" r="6" fill="#f59e0b"/>
+    <circle cx="266" cy="148" r="6" fill="#f59e0b"/>
+    <circle cx="284" cy="148" r="6" fill="#ef4444"/>
+    <circle cx="302" cy="148" r="6" fill="#ef4444"/>
+    <circle cx="320" cy="148" r="6" fill="#38bdf8"/>
+  </g>
+  <!-- Telemetry Center Screen -->
+  <rect x="196" y="176" width="120" height="78" rx="10" fill="url(#screen)" stroke="#38bdf8" stroke-width="3"/>
+  <path d="M214 232 L236 205 L258 218 L280 190 L298 196" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <rect x="214" y="186" width="44" height="8" rx="4" fill="#bae6fd" opacity="0.85"/>
+  <!-- Nitro Thumb Buttons & Rotary Dials -->
+  <circle cx="164" cy="212" r="16" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="3" filter="url(#glow)"/>
+  <circle cx="348" cy="212" r="16" fill="#ef4444" stroke="#fee2e2" stroke-width="3" filter="url(#glow)"/>
+  <circle cx="170" cy="276" r="15" fill="#f59e0b" stroke="#090d16" stroke-width="3"/>
+  <circle cx="342" cy="276" r="15" fill="#10b981" stroke="#090d16" stroke-width="3"/>
+  <circle cx="222" cy="306" r="20" fill="#0f172a" stroke="#ef4444" stroke-width="5"/>
+  <circle cx="290" cy="306" r="20" fill="#0f172a" stroke="#38bdf8" stroke-width="5"/>
+  <rect x="247" y="294" width="18" height="44" rx="8" fill="#e2e8f0"/>
+</svg>

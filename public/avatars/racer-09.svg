@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="60%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#03050c"/>
+    </radialGradient>
+    <linearGradient id="armor" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="50%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b4a"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Cyber Speed Ears / Fins -->
+  <polygon points="108,180 68,72 156,144" fill="url(#accent)"/>
+  <polygon points="404,180 444,72 356,144" fill="url(#accent)"/>
+  <!-- Shoulders -->
+  <path d="M88 450 L132 352 L380 352 L424 450 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="5"/>
+  <!-- Robotic Droid Head Armor -->
+  <polygon points="150,126 362,126 392,220 352,356 256,396 160,356 120,220" fill="url(#armor)" stroke="#0f172a" stroke-width="6"/>
+  <polygon points="180,142 332,142 314,196 198,196" fill="url(#accent)"/>
+  <!-- Digital Visor Band & Optics -->
+  <polygon points="136,214 376,214 358,284 154,284" fill="#050814" stroke="#38bdf8" stroke-width="4"/>
+  <g filter="url(#glow)">
+    <polygon points="168,236 228,246 218,266 172,262" fill="#38bdf8"/>
+    <polygon points="344,236 284,246 294,266 340,262" fill="#38bdf8"/>
+  </g>
+  <!-- Jaw Vent Grille -->
+  <polygon points="206,304 306,304 290,362 222,362" fill="#0f172a"/>
+  <line x1="224" y1="322" x2="288" y2="322" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="230" y1="340" x2="282" y2="340" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+</svg>
