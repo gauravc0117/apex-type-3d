@@ -7,18 +7,21 @@ import { loadExternalCarModel } from './externalCarModels';
 import {
   createAsphaltNormalTexture,
   createAsphaltRoughnessTexture,
+  createCatchFenceTexture,
   createCheckeredTexture,
   createContactShadowTexture,
   createDayCloudsGroup,
   createDayEnvTexture,
   createDaySkyDome,
   createGlowSpriteTexture,
+  createGrandstandTexture,
   createGrassTexture,
   createGravelTexture,
   createMoodyDaylightEnvTexture,
   createMoodyDaylightSkyDome,
   createRaceAsphaltTexture,
   createRaceCurbTexture,
+  createSunGlowSpriteTexture,
   createTrackBannerTexture,
 } from './studioAssets';
 import { audio } from '../../utils/audio';
@@ -55,37 +58,61 @@ function addCircuitGantry(
   zPos: number,
   accentHex: number,
   isDay: boolean,
+  isStartGantry = false,
 ) {
   const steelMat = new THREE.MeshStandardMaterial({
-    color: isDay ? 0x334155 : 0x1e2430,
-    metalness: 0.72,
-    roughness: 0.36,
+    color: isDay ? 0x334155 : 0x1a202c,
+    metalness: 0.78,
+    roughness: 0.32,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: accentHex,
     metalness: 0.3,
-    roughness: 0.4,
+    roughness: 0.38,
   });
-  const pillarGeo = new THREE.BoxGeometry(0.75, 6.8, 0.75);
-  [-10.4, 10.4].forEach((x) => {
+  const pillarGeo = new THREE.BoxGeometry(0.68, 7.0, 0.68);
+  const subPillarGeo = new THREE.BoxGeometry(0.32, 7.0, 0.32);
+  [-10.6, 10.6].forEach((x) => {
     const p = new THREE.Mesh(pillarGeo, steelMat);
-    p.position.set(x, 3.4, zPos);
+    p.position.set(x, 3.5, zPos);
     p.castShadow = true;
     scene.add(p);
+
+    const sub = new THREE.Mesh(subPillarGeo, steelMat);
+    sub.position.set(x > 0 ? x + 0.75 : x - 0.75, 3.5, zPos);
+    scene.add(sub);
   });
 
-  const beamGeo = new THREE.BoxGeometry(21.6, 1.25, 0.85);
+  const beamGeo = new THREE.BoxGeometry(22.6, 1.32, 0.95);
   const beam = new THREE.Mesh(beamGeo, steelMat);
-  beam.position.set(0, 6.3, zPos);
+  beam.position.set(0, 6.4, zPos);
   beam.castShadow = true;
   scene.add(beam);
 
-  const stripeGeo = new THREE.BoxGeometry(19.6, 0.3, 0.92);
+  const stripeGeo = new THREE.BoxGeometry(20.4, 0.28, 1.02);
   const stripe = new THREE.Mesh(stripeGeo, accentMat);
-  stripe.position.set(0, 6.3, zPos);
+  stripe.position.set(0, 6.55, zPos);
   scene.add(stripe);
 
-  disposables.push(steelMat, accentMat, pillarGeo, beamGeo, stripeGeo);
+  disposables.push(steelMat, accentMat, pillarGeo, subPillarGeo, beamGeo, stripeGeo);
+
+  if (isStartGantry) {
+    const podGeo = new THREE.BoxGeometry(4.6, 0.64, 0.35);
+    const podMat = new THREE.MeshStandardMaterial({ color: 0x0b0e14, metalness: 0.5, roughness: 0.4 });
+    const pod = new THREE.Mesh(podGeo, podMat);
+    pod.position.set(0, 5.42, zPos - 0.42);
+    scene.add(pod);
+
+    const bulbGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16);
+    bulbGeo.rotateX(Math.PI / 2);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.24, 0.18) });
+    for (let i = -2; i <= 2; i++) {
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.set(i * 0.82, 5.42, zPos - 0.6);
+      scene.add(bulb);
+    }
+    disposables.push(podGeo, podMat, bulbGeo, bulbMat);
+  }
 }
 
 export const RaceCanvas: React.FC<RaceCanvasProps> = ({
@@ -260,22 +287,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           void main() {
             vec2 toEdge = vUv - 0.5;
             float dist = length(toEdge);
-            float edgeMask = smoothstep(0.30, 0.72, dist);
+            float edgeMask = smoothstep(0.32, 0.74, dist);
             float blurAmt = uSpeedBlur * edgeMask;
 
             vec3 col = texture2D(uSceneTex, vUv).rgb;
             if (blurAmt > 0.0005) {
               vec2 stepUv = toEdge * blurAmt;
-              col = col * 0.36
-                + texture2D(uSceneTex, clamp(vUv - stepUv * 0.35, 0.001, 0.999)).rgb * 0.24
-                + texture2D(uSceneTex, clamp(vUv - stepUv * 0.70, 0.001, 0.999)).rgb * 0.18
-                + texture2D(uSceneTex, clamp(vUv - stepUv * 1.05, 0.001, 0.999)).rgb * 0.13
-                + texture2D(uSceneTex, clamp(vUv - stepUv * 1.40, 0.001, 0.999)).rgb * 0.09;
+              float chroma = edgeMask * (uSpeedBlur / 0.022) * 0.0022;
+              vec3 c1 = texture2D(uSceneTex, clamp(vUv - stepUv * 0.35, 0.001, 0.999)).rgb;
+              vec3 c2 = texture2D(uSceneTex, clamp(vUv - stepUv * 0.70, 0.001, 0.999)).rgb;
+              vec3 c3 = texture2D(uSceneTex, clamp(vUv - stepUv * 1.05, 0.001, 0.999)).rgb;
+              vec3 c4 = texture2D(uSceneTex, clamp(vUv - stepUv * 1.40, 0.001, 0.999)).rgb;
+              col = col * 0.36 + c1 * 0.24 + c2 * 0.18 + c3 * 0.13 + c4 * 0.09;
+              if (chroma > 0.0001) {
+                col.r = mix(col.r, texture2D(uSceneTex, clamp(vUv + toEdge * chroma, 0.001, 0.999)).r, 0.65);
+                col.b = mix(col.b, texture2D(uSceneTex, clamp(vUv - toEdge * chroma, 0.001, 0.999)).b, 0.65);
+              }
             }
 
             col *= uExposure;
             col = acesFilmic(col);
-            // Subtle motorsport vignette
+            // Subtle filmic micro-contrast & vignette
+            col = mix(col, col * col * (3.0 - 2.0 * col), 0.12);
             col *= 1.0 - smoothstep(0.46, 0.94, dist) * 0.18;
             // Linear to sRGB
             col = pow(col, vec3(1.0 / 2.2));
@@ -289,9 +322,25 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       disposables.push(postTarget, postGeo, postMat);
     }
 
-    // 5. Sky Dome (Soft Gradient in Moody Daylight Tones vs Sunny Day)
+    // 5. Sky Dome + Warm Solar Corona Halo
     const skyDome = isDay ? createDaySkyDome() : createMoodyDaylightSkyDome();
     scene.add(skyDome);
+
+    const sunGlowTex = createSunGlowSpriteTexture();
+    const sunSpriteMat = new THREE.SpriteMaterial({
+      map: sunGlowTex,
+      color: isDay ? 0xfff5dc : 0xffcfa0,
+      transparent: true,
+      opacity: isDay ? 0.72 : 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    const sunSprite = new THREE.Sprite(sunSpriteMat);
+    sunSprite.scale.set(95, 95, 1);
+    sunSprite.position.set(175, 118, 280);
+    scene.add(sunSprite);
+    disposables.push(sunGlowTex, sunSpriteMat);
 
     if (isDay) {
       const cloudCount =
@@ -519,8 +568,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(finishChecker);
     disposables.push(checkerTex, checkerGeo, checkerMat);
 
-    addCircuitGantry(scene, disposables, 2.5, 0xff4d3d, isDay);
-    addCircuitGantry(scene, disposables, trackLength, 0xf5b942, isDay);
+    addCircuitGantry(scene, disposables, 2.5, 0xff4d3d, isDay, true);
+    addCircuitGantry(scene, disposables, trackLength, 0xf5b942, isDay, false);
 
     // 9. Instanced Roadside Environment (Trees, Grandstands, Track Banners, Distance Signs, Light Poles)
     // 9a. Repeating Low-Poly Trees (2-tier foliage + trunk, per-instance color variation)
@@ -582,29 +631,30 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(upperCrownInst);
     disposables.push(trunkGeo, trunkMat, lowerCrownGeo, upperCrownGeo, foliageMat);
 
-    // 9b. Occasional Instanced Grandstands
+    // 9b. Populated Instanced Grandstands + Start-Straight Pit-Lane Garage Complex
+    const grandstandTex = createGrandstandTexture(isDay);
     const standZSteps: number[] = [];
-    for (let sz = 32; sz <= trackLength - 12; sz += 128) {
+    for (let sz = 52; sz <= trackLength - 12; sz += 128) {
       standZSteps.push(sz);
     }
     if (standZSteps.length > 0) {
       const standCount = standZSteps.length * 2;
-      const standBaseGeo = new THREE.BoxGeometry(6.8, 3.6, 28);
+      const standBaseGeo = new THREE.BoxGeometry(6.8, 3.8, 28);
       const standBaseMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x475569 : 0x262d3a,
-        roughness: 0.8,
-        metalness: 0.25,
+        map: grandstandTex,
+        roughness: 0.78,
+        metalness: 0.2,
       });
-      const standRoofGeo = new THREE.BoxGeometry(7.8, 0.32, 29);
+      const standRoofGeo = new THREE.BoxGeometry(8.0, 0.34, 29);
       const standRoofMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x1e293b : 0x161b24,
-        roughness: 0.5,
-        metalness: 0.6,
+        color: isDay ? 0x1e293b : 0x141922,
+        roughness: 0.45,
+        metalness: 0.65,
       });
-      const standTrimGeo = new THREE.BoxGeometry(0.25, 0.36, 29.1);
+      const standTrimGeo = new THREE.BoxGeometry(0.24, 0.38, 29.1);
       const standTrimMat = new THREE.MeshStandardMaterial({
         color: 0xff4d3d,
-        roughness: 0.45,
+        roughness: 0.42,
         metalness: 0.2,
       });
 
@@ -618,15 +668,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
 
-          dummy.position.set(x, 1.8, sz);
+          dummy.position.set(x, 1.9, sz);
           dummy.updateMatrix();
           standInst.setMatrixAt(sIdx, dummy.matrix);
 
-          dummy.position.set(x, 4.15, sz);
+          dummy.position.set(x, 4.3, sz);
           dummy.updateMatrix();
           roofInst.setMatrixAt(sIdx, dummy.matrix);
 
-          dummy.position.set(x > 0 ? x - 3.9 : x + 3.9, 4.15, sz);
+          dummy.position.set(x > 0 ? x - 4.0 : x + 4.0, 4.3, sz);
           dummy.updateMatrix();
           trimInst.setMatrixAt(sIdx, dummy.matrix);
           sIdx++;
@@ -636,6 +686,85 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       scene.add(roofInst);
       scene.add(trimInst);
       disposables.push(standBaseGeo, standBaseMat, standRoofGeo, standRoofMat, standTrimGeo, standTrimMat);
+    }
+    disposables.push(grandstandTex);
+
+    // Multi-bay Pit-Lane Garage Complex along the Start Straight
+    const pitMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x334155 : 0x1a202c,
+      roughness: 0.65,
+      metalness: 0.35,
+    });
+    const pitGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x09111f,
+      roughness: 0.1,
+      metalness: 0.2,
+      clearcoat: 0.95,
+      envMapIntensity: 1.3,
+    });
+    const pitBayMat = new THREE.MeshStandardMaterial({
+      color: 0x2c2218,
+      emissive: new THREE.Color(0x3a240e),
+      roughness: 0.8,
+    });
+    const pitMainGeo = new THREE.BoxGeometry(7.2, 5.2, 42);
+    const pitMain = new THREE.Mesh(pitMainGeo, pitMat);
+    pitMain.position.set(20.5, 2.6, 16);
+    pitMain.castShadow = true;
+    pitMain.receiveShadow = true;
+    scene.add(pitMain);
+
+    const pitDeckGeo = new THREE.BoxGeometry(7.8, 2.2, 42.4);
+    const pitDeck = new THREE.Mesh(pitDeckGeo, pitGlassMat);
+    pitDeck.position.set(20.3, 6.2, 16);
+    scene.add(pitDeck);
+
+    const pitTrimGeo = new THREE.BoxGeometry(0.28, 0.36, 42.5);
+    const pitTrimMat = new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.4 });
+    const pitTrim = new THREE.Mesh(pitTrimGeo, pitTrimMat);
+    pitTrim.position.set(16.5, 5.2, 16);
+    scene.add(pitTrim);
+
+    const bayDoorGeo = new THREE.BoxGeometry(0.2, 2.8, 5.2);
+    for (let bz = -1; bz <= 33; bz += 8.5) {
+      const bay = new THREE.Mesh(bayDoorGeo, pitBayMat);
+      bay.position.set(16.85, 1.45, bz);
+      scene.add(bay);
+    }
+    disposables.push(pitMat, pitGlassMat, pitBayMat, pitMainGeo, pitDeckGeo, pitTrimGeo, pitTrimMat, bayDoorGeo);
+
+    // Trackside FIA Wire Catch-Fencing along main spectator zones (Instanced)
+    if (graphicsQuality !== 'low') {
+      const fenceTex = createCatchFenceTexture();
+      const fenceMat = new THREE.MeshBasicMaterial({
+        map: fenceTex,
+        transparent: true,
+        alphaTest: 0.25,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const fenceLen = 24;
+      const fenceGeo = new THREE.PlaneGeometry(fenceLen, 2.1);
+      fenceGeo.rotateY(Math.PI / 2);
+      const fenceZSteps: number[] = [];
+      for (let fz = 12; fz <= trackLength + 12; fz += 48) {
+        fenceZSteps.push(fz);
+      }
+      if (fenceZSteps.length > 0) {
+        const fenceInst = new THREE.InstancedMesh(fenceGeo, fenceMat, fenceZSteps.length * 2);
+        let fi = 0;
+        fenceZSteps.forEach((fz) => {
+          [-11.35, 11.35].forEach((x) => {
+            dummy.position.set(x, 1.8, fz);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            fenceInst.setMatrixAt(fi++, dummy.matrix);
+          });
+        });
+        scene.add(fenceInst);
+      }
+      disposables.push(fenceTex, fenceMat, fenceGeo);
     }
 
     // 9c. Instanced Trackside Hoarding Banners (Charcoal + Red-Orange/Gold Racing Stripes)
@@ -1279,6 +1408,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (playerMesh) {
           sunDir.position.set(26, 32, playerMesh.position.z + 26);
           sunDir.target.position.set(0, 0, playerMesh.position.z + 18);
+          sunSprite.position.set(175, 118, playerMesh.position.z + 320);
 
           const speedNorm = THREE.MathUtils.clamp(playerCurrentKmh / 85, 0, 1.35);
           const boostRatio = THREE.MathUtils.clamp((playerTargetKmh - 26) / 55, 0, 1);

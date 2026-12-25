@@ -13,59 +13,56 @@ export function createAutomotiveEnvTexture(
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0b0e17);
+  envScene.background = new THREE.Color(0x0b101b);
 
-  // Balanced softbox studio light strips (smooth satin-gloss highlights without blinding hotspots)
-  const stripMatWhite = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.32, 1.45) });
-  const stripLeft = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 16), stripMatWhite);
-  stripLeft.position.set(-2.8, 7.8, 0);
-  stripLeft.rotation.x = Math.PI / 2;
-  envScene.add(stripLeft);
-
-  const stripRight = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 16), stripMatWhite);
-  stripRight.position.set(2.8, 7.8, 0);
-  stripRight.rotation.x = Math.PI / 2;
-  envScene.add(stripRight);
+  // Overhead curved studio softbox strips for seamless liquid-metal car highlights
+  const stripMatWhite = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.65, 1.75, 1.95) });
+  [-3.1, 3.1].forEach((x) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 18), stripMatWhite);
+    strip.position.set(x, 8.0, 0);
+    strip.rotation.x = Math.PI / 2;
+    envScene.add(strip);
+  });
 
   const centerBar = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 0.9),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.1, 1.2) }),
+    new THREE.PlaneGeometry(8.5, 1.1),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.35, 1.42, 1.55) }),
   );
-  centerBar.position.set(0, 8.2, 3.5);
+  centerBar.position.set(0, 8.4, 3.8);
   centerBar.rotation.x = Math.PI / 2;
   envScene.add(centerBar);
 
   // Cool cyan studio rim panel on one flank
   const coolPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 3.5),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.62, 1.1) }),
+    new THREE.PlaneGeometry(16, 4.0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.28, 0.72, 1.3) }),
   );
-  coolPanel.position.set(-10, 2.2, 0);
+  coolPanel.position.set(-10.5, 2.4, 0);
   coolPanel.rotation.y = Math.PI / 2;
   envScene.add(coolPanel);
 
   // Subtle warm accent panel matching the car/theme on opposite flank
-  const accentColor = new THREE.Color(accentHex).multiplyScalar(0.85);
+  const accentColor = new THREE.Color(accentHex).multiplyScalar(1.05);
   const warmPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 3.2),
+    new THREE.PlaneGeometry(16, 3.6),
     new THREE.MeshBasicMaterial({ color: accentColor }),
   );
-  warmPanel.position.set(10, 2.0, 0);
+  warmPanel.position.set(10.5, 2.2, 0);
   warmPanel.rotation.y = -Math.PI / 2;
   envScene.add(warmPanel);
 
-  // Horizon soft bounce strip
+  // Continuous studio horizon bounce band
   const horizonRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(14, 14, 1.6, 24, 1, true),
+    new THREE.CylinderGeometry(14.5, 14.5, 2.2, 32, 1, true),
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.28, 0.34, 0.52),
+      color: new THREE.Color(0.38, 0.45, 0.65),
       side: THREE.BackSide,
     }),
   );
-  horizonRing.position.y = 0.8;
+  horizonRing.position.y = 1.0;
   envScene.add(horizonRing);
 
-  const renderTarget = pmrem.fromScene(envScene, 0.03);
+  const renderTarget = pmrem.fromScene(envScene, 0.024);
   pmrem.dispose();
   return renderTarget.texture;
 }
@@ -1389,6 +1386,186 @@ export function createTrackBannerTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#d99e2b';
   ctx.fillRect(0, 0, w, 6);
   ctx.fillRect(0, h - 6, w, 6);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Fine metallic paint micro-flake tangent-space normal map for authentic automotive lacquer shimmer.
+ */
+export function createCarPaintFlakeNormalTexture(): THREE.DataTexture {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 31415;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < size * size; i++) {
+    const nx = (rand() - 0.5) * 0.45;
+    const ny = (rand() - 0.5) * 0.45;
+    const nz = Math.sqrt(Math.max(0.01, 1 - nx * nx - ny * ny));
+    const idx = i * 4;
+    data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+    data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+    data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+    data[idx + 3] = 255;
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Twill carbon-fiber normal map paired with createCarbonTexture() for real woven relief.
+ */
+export function createCarbonNormalTexture(): THREE.DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const cell = (((x >> 3) + (y >> 3)) & 1) === 0;
+      const nx = cell ? 0.25 : -0.25;
+      const ny = cell ? -0.25 : 0.25;
+      const nz = 0.935;
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 6);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Transparent steel wire catch-fence texture for trackside FIA safety fencing.
+ */
+export function createCatchFenceTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
+  ctx.lineWidth = 2;
+
+  const step = 16;
+  for (let i = 0; i <= size; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(size, i);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.9)';
+  ctx.lineWidth = 2.5;
+  [24, 64, 104].forEach((y) => {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Tiered stadium grandstand seating texture with concrete steps and spectator accents.
+ */
+export function createGrandstandTexture(isDay = false): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isDay ? '#334155' : '#1b222e';
+  ctx.fillRect(0, 0, w, h);
+
+  let seed = 5150;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const rows = 10;
+  const rowH = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    ctx.fillStyle = r % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, y, w, rowH * 0.45);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, y + rowH - 2, w, 2);
+
+    for (let x = 4; x < w - 4; x += 7) {
+      if (rand() < 0.65) {
+        const pick = rand();
+        ctx.fillStyle =
+          pick < 0.22
+            ? '#d9483b'
+            : pick < 0.36
+            ? '#e0a938'
+            : pick < 0.65
+            ? '#94a3b8'
+            : '#475569';
+        ctx.fillRect(x, y + 2, 4, rowH * 0.52);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Warm atmospheric solar corona sprite texture for sky sun glow.
+ */
+export function createSunGlowSpriteTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const cx = size / 2;
+  const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+  grad.addColorStop(0, 'rgba(255, 248, 232, 1.0)');
+  grad.addColorStop(0.14, 'rgba(255, 224, 178, 0.72)');
+  grad.addColorStop(0.4, 'rgba(235, 168, 108, 0.22)');
+  grad.addColorStop(1, 'rgba(235, 168, 108, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

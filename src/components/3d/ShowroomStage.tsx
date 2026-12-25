@@ -163,7 +163,8 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
         sunLight.shadow.camera.right = 8;
         sunLight.shadow.camera.top = 8;
         sunLight.shadow.camera.bottom = -8;
-        sunLight.shadow.bias = -0.0005;
+        sunLight.shadow.bias = -0.0004;
+        sunLight.shadow.normalBias = 0.015;
       }
       scene.add(sunLight);
       scene.add(sunLight.target);
@@ -181,7 +182,8 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       if (graphicsQuality !== 'low') {
         keySpot.castShadow = true;
         keySpot.shadow.mapSize.set(1024, 1024);
-        keySpot.shadow.bias = -0.0004;
+        keySpot.shadow.bias = -0.00035;
+        keySpot.shadow.normalBias = 0.015;
       }
       scene.add(keySpot);
       scene.add(keySpot.target);
