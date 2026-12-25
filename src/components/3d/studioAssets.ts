@@ -931,3 +931,372 @@ export function createDayCloudsGroup(
     },
   };
 }
+
+/**
+ * Moody overcast / dusk-daylight sky dome matching the game's dark high-contrast
+ * charcoal + red-orange/gold identity without a harsh bright-blue daytime look.
+ */
+export function createMoodyDaylightSkyDome(): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(750, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      topColor: { value: new THREE.Color(0x162033) },
+      midColor: { value: new THREE.Color(0x304259) },
+      horizonColor: { value: new THREE.Color(0x64758b) },
+      sunGlowColor: { value: new THREE.Color(0xd99b66) },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPosition.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 midColor;
+      uniform vec3 horizonColor;
+      uniform vec3 sunGlowColor;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y, 0.0, 1.0);
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
+        col = mix(col, topColor, smoothstep(0.18, 0.78, h));
+
+        // Subtle procedural overcast cloud streaks for depth
+        float band = sin(dir.x * 5.0 + dir.z * 3.0) * cos(dir.z * 4.5 - dir.x * 2.0);
+        float cloudMask = smoothstep(0.04, 0.45, h) * (1.0 - smoothstep(0.45, 0.85, h));
+        col += vec3(0.07, 0.085, 0.11) * (band * 0.5 + 0.5) * cloudMask;
+
+        // Warm low-angle sun halo on the right-front horizon
+        vec3 sunDir = normalize(vec3(0.52, 0.34, 0.78));
+        float sunAmt = max(dot(dir, sunDir), 0.0);
+        col += sunGlowColor * pow(sunAmt, 7.0) * 0.42;
+        col += vec3(1.0, 0.9, 0.76) * pow(sunAmt, 64.0) * 0.45;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Baked static PMREM environment map for moody endurance daylight racing:
+ * soft steel-blue sky zenith, warm dusk horizon band, overcast highlight strips,
+ * and dark charcoal tarmac bounce so clearcoat car paint reflects realistic surroundings.
+ */
+export function createMoodyDaylightEnvTexture(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x28364a);
+
+  // Sky hemisphere
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.32, 0.44, 0.62),
+      side: THREE.BackSide,
+    }),
+  );
+  envScene.add(skyDome);
+
+  // Ground dark tarmac bounce
+  const groundDome = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 18, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.08, 0.09, 0.11),
+      side: THREE.BackSide,
+    }),
+  );
+  envScene.add(groundDome);
+
+  // Soft horizon ring
+  const horizonBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(19, 19, 4.2, 24, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.58, 0.64, 0.74),
+      side: THREE.BackSide,
+    }),
+  );
+  horizonBand.position.y = 1.4;
+  envScene.add(horizonBand);
+
+  // Warm sun highlight patch for glossy car body speculars
+  const sunPatch = new THREE.Mesh(
+    new THREE.CircleGeometry(4.5, 20),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.2, 1.55) }),
+  );
+  sunPatch.position.set(10, 9, 12);
+  sunPatch.lookAt(0, 0, 0);
+  envScene.add(sunPatch);
+
+  // Soft overcast cloud sky streaks overhead
+  const cloudStripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.15, 1.32) });
+  [-4.5, 0, 4.5].forEach((x, idx) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 24), cloudStripMat);
+    strip.position.set(x, 12 + idx * 0.4, 0);
+    strip.rotation.x = Math.PI / 2;
+    envScene.add(strip);
+  });
+
+  const rt = pmrem.fromScene(envScene, 0.045);
+  pmrem.dispose();
+  return rt.texture;
+}
+
+/**
+ * Rich realistic charcoal-tarmac asphalt texture with multi-scale mineral aggregate,
+ * rubbered-in racing grooves, subtle tar seams, and crisp outer white edge lines.
+ */
+export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base tarmac tone (deep slate-charcoal in moody mode, slightly lighter sun-baked tarmac in day)
+  ctx.fillStyle = isDay ? '#2d3442' : '#202530';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle longitudinal paving lanes & tonal variation
+  for (let i = 0; i < 10; i++) {
+    const x = (i / 10) * w;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(x, 0, w / 10, h);
+  }
+
+  // Rubbered-in tire grooves along each of the 5 racing lanes
+  const laneCenters = [0.14, 0.32, 0.5, 0.68, 0.86];
+  laneCenters.forEach((lc) => {
+    const x = lc * w;
+    [-11, 11].forEach((offset) => {
+      const grad = ctx.createLinearGradient(x + offset - 10, 0, x + offset + 10, 0);
+      grad.addColorStop(0, 'rgba(10, 12, 16, 0)');
+      grad.addColorStop(0.5, 'rgba(8, 10, 14, 0.34)');
+      grad.addColorStop(1, 'rgba(10, 12, 16, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x + offset - 10, 0, 20, h);
+    });
+  });
+
+  // Deterministic pseudo-random mineral aggregate grain (multi-scale for grazing chase-cam clarity)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 24000; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const isLight = rand() > 0.48;
+    const sz = rand() > 0.82 ? 2.4 : 1.3;
+    const alpha = isLight ? 0.045 + rand() * 0.055 : 0.05 + rand() * 0.07;
+    ctx.fillStyle = isLight ? `rgba(195, 205, 220, ${alpha})` : `rgba(6, 8, 12, ${alpha})`;
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Subtle longitudinal tar crack/seam
+  ctx.strokeStyle = 'rgba(8, 10, 14, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.41, 0);
+  ctx.lineTo(w * 0.412, h * 0.5);
+  ctx.lineTo(w * 0.409, h);
+  ctx.stroke();
+
+  // Painted solid outer boundary lines near road edges
+  ctx.fillStyle = isDay ? 'rgba(241, 245, 249, 0.85)' : 'rgba(203, 213, 225, 0.72)';
+  ctx.fillRect(10, 0, 7, h);
+  ctx.fillRect(w - 17, 0, 7, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 26);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Matching grayscale bump texture for realistic tarmac aggregate micro-relief.
+ */
+export function createAsphaltBumpTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 4242;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 16000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = Math.floor(70 + rand() * 115);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 1.8, 1.8);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 26);
+  return tex;
+}
+
+/**
+ * Muted roadside grass & turf texture so track verges feel natural, not a flat plane.
+ */
+export function createGrassTexture(isDay = false): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isDay ? '#2d5428' : '#1b291c';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 7711;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 9000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const pick = rand();
+    if (pick < 0.45) {
+      ctx.fillStyle = isDay ? 'rgba(65, 115, 50, 0.28)' : 'rgba(42, 68, 40, 0.34)';
+    } else if (pick < 0.8) {
+      ctx.fillStyle = isDay ? 'rgba(30, 58, 25, 0.28)' : 'rgba(15, 24, 15, 0.38)';
+    } else {
+      ctx.fillStyle = isDay ? 'rgba(92, 112, 58, 0.22)' : 'rgba(54, 58, 36, 0.24)';
+    }
+    ctx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Crushed-stone gravel runoff strip texture placed between track curbs and barriers.
+ */
+export function createGravelTexture(isDay = false): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isDay ? '#646a73' : '#323741';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 9191;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 3200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const shade = isDay ? Math.floor(85 + rand() * 65) : Math.floor(38 + rand() * 48);
+    ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Weathered FIA-style rumble curbing in the game's red-orange & charcoal palette.
+ */
+export function createRaceCurbTexture(isDay = false): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const segs = 4;
+  const segH = canvas.height / segs;
+  for (let i = 0; i < segs; i++) {
+    ctx.fillStyle =
+      i % 2 === 0 ? (isDay ? '#dc2626' : '#c93b2e') : isDay ? '#e2e8f0' : '#333c4d';
+    ctx.fillRect(0, i * segH, canvas.width, segH);
+    // Bevel shadow & tire scuffing
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, i * segH, 10, segH);
+    ctx.fillRect(0, i * segH, canvas.width, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 44);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generic motorsport trackside hoarding banner in the game's charcoal + red-orange + gold palette.
+ */
+export function createTrackBannerTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#151922';
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal racing stripes (red-orange & gold)
+  ctx.fillStyle = '#e04234';
+  for (let x = -40; x < w + 40; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, h);
+    ctx.lineTo(x + 22, 0);
+    ctx.lineTo(x + 42, 0);
+    ctx.lineTo(x + 20, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#d99e2b';
+  ctx.fillRect(0, 0, w, 6);
+  ctx.fillRect(0, h - 6, w, 6);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

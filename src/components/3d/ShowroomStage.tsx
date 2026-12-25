@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { GraphicsQuality, ThemeMode, Vehicle } from '../../types/game';
 import { buildCarMesh, updateCarDynamics } from './CarMesh';
+import { loadExternalCarModel } from './externalCarModels';
 import {
   createAutomotiveEnvTexture,
   createContactShadowTexture,
@@ -545,8 +546,9 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     }
 
     // 11. Hero Car Assembly + Contact AO Shadow
+    let isDisposed = false;
     const carGroup = new THREE.Group();
-    const carMesh = buildCarMesh(vehicle, {
+    let carMesh: THREE.Group = buildCarMesh(vehicle, {
       primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
       secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
       withNitroFlames: false,
@@ -554,6 +556,32 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     });
     carMesh.rotation.y = variant === 'hero' ? -0.35 : 0.45;
     carGroup.add(carMesh);
+
+    if (vehicle.modelUrl) {
+      loadExternalCarModel(vehicle.modelUrl, {
+        primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
+        secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
+        targetLength: 4.65,
+      })
+        .then((externalModel) => {
+          if (isDisposed) return;
+          externalModel.rotation.y = carMesh.rotation.y;
+          carGroup.remove(carMesh);
+          carMesh.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              const m = obj as THREE.Mesh;
+              m.geometry?.dispose();
+              if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
+              else m.material?.dispose();
+            }
+          });
+          carMesh = externalModel;
+          carGroup.add(externalModel);
+        })
+        .catch(() => {
+          // Keep procedural fallback if model fails to load
+        });
+    }
 
     const contactTex = createContactShadowTexture();
     const contactGeo = new THREE.PlaneGeometry(3.2, 5.4);
@@ -715,6 +743,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animId);
       resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
@@ -727,7 +756,9 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
-          m.geometry?.dispose();
+          if (!m.userData.sharedCachedGeometry) {
+            m.geometry?.dispose();
+          }
           if (Array.isArray(m.material)) {
             m.material.forEach((mat) => mat.dispose());
           } else {

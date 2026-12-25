@@ -43,6 +43,7 @@ const BODY_LABELS: Record<Vehicle['bodyStyle'], string> = {
   ev: 'ELECTRIC GT',
   speedster: 'SPEEDSTER',
   formula: 'FORMULA F1',
+  suv: 'LUXURY SUV',
 };
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({

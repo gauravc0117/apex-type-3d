@@ -36,7 +36,8 @@ export type CarBodyStyle =
   | 'cyber'
   | 'ev'
   | 'speedster'
-  | 'formula';
+  | 'formula'
+  | 'suv';
 
 export interface Vehicle {
   id: string;
@@ -44,6 +45,7 @@ export interface Vehicle {
   category: string;
   description: string;
   bodyStyle: CarBodyStyle;
+  modelUrl?: string;
   primaryColor: string;
   secondaryColor: string;
   topSpeed: number;

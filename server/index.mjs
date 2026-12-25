@@ -48,6 +48,9 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.json': 'application/json',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.fbx': 'application/octet-stream',
 };
 
 const rooms = new Map();
@@ -208,7 +211,7 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath);
     const cacheControl =
-      decodedPath.startsWith('/assets/')
+      decodedPath.startsWith('/assets/') || decodedPath.startsWith('/models/')
         ? 'public, max-age=31536000, immutable'
         : filePath === DIST_INDEX
         ? 'no-cache'

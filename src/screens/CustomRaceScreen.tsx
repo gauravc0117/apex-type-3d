@@ -95,6 +95,7 @@ function buildInitialMultiplayerRacers(
     };
   });
 
+  const AI_MUTED_COLORS = ['#94A3B8', '#525C6E', '#8B1E24', '#222733'];
   const aiRacers: Racer[] = (room.aiBots || []).map((b, idx) => {
     const vehicle = VEHICLES.find((v) => v.id === b.vehicleId) || VEHICLES[idx % VEHICLES.length];
     return {
@@ -103,7 +104,7 @@ function buildInitialMultiplayerRacers(
       isPlayer: false,
       lane: b.lane,
       vehicleId: vehicle.id,
-      color: vehicle.primaryColor,
+      color: AI_MUTED_COLORS[idx % AI_MUTED_COLORS.length],
       distance: 0,
       speed: 0,
       targetSpeed: 0,

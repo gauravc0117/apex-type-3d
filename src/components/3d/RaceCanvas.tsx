@@ -1,28 +1,24 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Racer, Vehicle, AIDifficulty, GraphicsQuality, ThemeMode } from '../../types/game';
 import { VEHICLES } from '../../data/vehicles';
 import { buildCarMesh, updateCarDynamics } from './CarMesh';
+import { loadExternalCarModel } from './externalCarModels';
 import {
-  createAsphaltTexture,
+  createAsphaltBumpTexture,
   createCheckeredTexture,
-  createCurbTexture,
-  createDayAsphaltTexture,
+  createContactShadowTexture,
   createDayCloudsGroup,
-  createDayCurbTexture,
   createDayEnvTexture,
-  createDayHorizonMistTexture,
   createDaySkyDome,
-  createDaySkyscraperTexture,
   createGlowSpriteTexture,
-  createHorizonMistTexture,
-  createMidnightSkyDome,
-  createSkyscraperTexture,
-  createTrackEnvTexture,
+  createGrassTexture,
+  createGravelTexture,
+  createMoodyDaylightEnvTexture,
+  createMoodyDaylightSkyDome,
+  createRaceAsphaltTexture,
+  createRaceCurbTexture,
+  createTrackBannerTexture,
 } from './studioAssets';
 import { audio } from '../../utils/audio';
 import {
@@ -50,6 +46,46 @@ interface RaceCanvasProps {
 
 const LANE_X = [-6.4, -3.2, 0, 3.2, 6.4];
 const DEFAULT_TRACK_LENGTH = 500;
+const MAX_TRAIL_PARTICLES = 180;
+
+function addCircuitGantry(
+  scene: THREE.Scene,
+  disposables: Array<{ dispose: () => void }>,
+  zPos: number,
+  accentHex: number,
+  isDay: boolean,
+) {
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x334155 : 0x1e2430,
+    metalness: 0.72,
+    roughness: 0.36,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    metalness: 0.3,
+    roughness: 0.4,
+  });
+  const pillarGeo = new THREE.BoxGeometry(0.75, 6.8, 0.75);
+  [-10.4, 10.4].forEach((x) => {
+    const p = new THREE.Mesh(pillarGeo, steelMat);
+    p.position.set(x, 3.4, zPos);
+    p.castShadow = true;
+    scene.add(p);
+  });
+
+  const beamGeo = new THREE.BoxGeometry(21.6, 1.25, 0.85);
+  const beam = new THREE.Mesh(beamGeo, steelMat);
+  beam.position.set(0, 6.3, zPos);
+  beam.castShadow = true;
+  scene.add(beam);
+
+  const stripeGeo = new THREE.BoxGeometry(19.6, 0.3, 0.92);
+  const stripe = new THREE.Mesh(stripeGeo, accentMat);
+  stripe.position.set(0, 6.3, zPos);
+  scene.add(stripe);
+
+  disposables.push(steelMat, accentMat, pillarGeo, beamGeo, stripeGeo);
+}
 
 export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   raceId,
@@ -140,556 +176,529 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
-
     const isDay = themeMode === 'day';
 
-    // 1. Scene & Atmospheric Fog (Night vs Sunlit Day Mode)
+    // 1. Scene & Atmospheric Depth Fog (Moody Daylight Contrast vs Bright Day)
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isDay ? 0x8ec5fc : 0x03050d);
+    scene.background = new THREE.Color(isDay ? 0x8ec5fc : 0x364966);
     scene.fog = new THREE.FogExp2(
-      isDay ? 0xcfe4fb : 0x060a18,
-      isDay
-        ? graphicsQuality === 'low' ? 0.0034 : 0.0016
-        : graphicsQuality === 'low' ? 0.0044 : 0.0026,
+      isDay ? 0xc2dcf8 : 0x4b5c73,
+      graphicsQuality === 'low' ? 0.0028 : 0.0018,
     );
 
-    // 2. Chase Camera
-    const camera = new THREE.PerspectiveCamera(64, width / height, 0.1, 1000);
-    camera.position.set(0, 3.85, -7.8);
+    // 2. Low, Close Third-Person Chase Camera
+    const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 1000);
+    camera.position.set(0, 1.84, -4.65);
 
-    // 3. Renderer with ACES Filmic Tone Mapping
+    // 3. Renderer with ACES Filmic Tone Mapping & Soft Shadows
     const renderer = new THREE.WebGLRenderer({
       antialias: graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
-    const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.25);
+    const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.35);
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isDay ? 1.0 : 1.05;
+    renderer.toneMappingExposure = isDay ? 1.02 : 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    if (graphicsQuality !== 'low') {
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    }
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // 4. Environment Reflection Map + Bloom (Night only)
-    const envTex = isDay ? createDayEnvTexture(renderer) : createTrackEnvTexture(renderer);
+    // 4. Baked Static Environment Map for Realistic Sky/Sun Reflections on Car Paint
+    const envTex = isDay ? createDayEnvTexture(renderer) : createMoodyDaylightEnvTexture(renderer);
     scene.environment = envTex;
 
-    const useBloom = !isDay && graphicsQuality !== 'low';
-    const composerTarget = useBloom
-      ? new THREE.WebGLRenderTarget(Math.floor(width * dpr), Math.floor(height * dpr), {
-          type: THREE.HalfFloatType,
-          samples: graphicsQuality === 'high' ? 4 : 0,
-        })
-      : null;
-    const composer = useBloom && composerTarget ? new EffectComposer(renderer, composerTarget) : null;
-    if (composer) {
-      composer.setPixelRatio(dpr);
-      composer.setSize(width, height);
-      composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.44, 0.36, 1.08));
-      composer.addPass(new OutputPass());
-    }
-
     const disposables: Array<{ dispose: () => void }> = [envTex];
-    if (composerTarget) disposables.push(composerTarget);
 
-    // 5. Sky Dome + Stars & Moon (Night) OR Sun & Volumetric Clouds (Day)
-    const skyDome = isDay ? createDaySkyDome() : createMidnightSkyDome();
+    // 5. Sky Dome (Soft Gradient in Moody Daylight Tones vs Sunny Day)
+    const skyDome = isDay ? createDaySkyDome() : createMoodyDaylightSkyDome();
     scene.add(skyDome);
 
     if (isDay) {
       const cloudCount =
         graphicsQuality === 'low'
-          ? Math.min(24, Math.max(10, Math.round(trackLength / 180)))
-          : Math.min(48, Math.max(20, Math.round(trackLength / 90)));
+          ? Math.min(20, Math.max(10, Math.round(trackLength / 200)))
+          : Math.min(40, Math.max(18, Math.round(trackLength / 100)));
       const clouds = createDayCloudsGroup(cloudCount, 140, -30, trackLength + 200, 48, 92);
       scene.add(clouds.group);
       disposables.push(clouds);
-
-      const sunDiscGeo = new THREE.SphereGeometry(22, 24, 24);
-      const sunDiscMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.96, 0.82) });
-      const sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
-      sunDisc.position.set(160, 165, 520);
-      scene.add(sunDisc);
-      disposables.push(sunDiscGeo, sunDiscMat);
-    } else {
-      const starCount = graphicsQuality === 'low' ? 180 : 480;
-      const starGeo = new THREE.BufferGeometry();
-      const starPositions = new Float32Array(starCount * 3);
-      for (let i = 0; i < starCount; i++) {
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.random() * Math.PI * 0.44;
-        const r = 640;
-        starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
-        starPositions[i * 3 + 1] = Math.cos(phi) * r + 25;
-        starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
-      }
-      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-      const starMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.5, transparent: true, opacity: 0.8 });
-      const stars = new THREE.Points(starGeo, starMat);
-      scene.add(stars);
-
-      const moonGeo = new THREE.SphereGeometry(18, 24, 24);
-      const moonMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.35, 1.65) });
-      const moon = new THREE.Mesh(moonGeo, moonMat);
-      moon.position.set(-140, 175, 520);
-      scene.add(moon);
-      disposables.push(starGeo, starMat, moonGeo, moonMat);
     }
 
-    // 6. Lighting (Night Moonlight + Headlamps vs Sunlit Day Directional)
+    // 6. Lighting: Sky/Ground Hemisphere + Directional Sun with Soft Shadows + Cool Rim Fill
     const hemi = new THREE.HemisphereLight(
-      isDay ? 0x93c5fd : 0x283a6b,
-      isDay ? 0x365314 : 0x05070e,
-      isDay ? 0.92 : 0.38,
+      isDay ? 0xa5ccfa : 0x8298b8,
+      isDay ? 0x3b4d2b : 0x1e242b,
+      isDay ? 0.92 : 0.78,
     );
     scene.add(hemi);
 
-    const moonDir = new THREE.DirectionalLight(isDay ? 0xfff4d6 : 0x93c5fd, isDay ? 2.3 : 0.92);
-    moonDir.position.set(isDay ? 34 : -28, isDay ? 52 : 42, 40);
-    if (graphicsQuality !== 'low') {
-      moonDir.castShadow = true;
-      moonDir.shadow.mapSize.set(1024, 1024);
-      moonDir.shadow.camera.near = 2;
-      moonDir.shadow.camera.far = 160;
-      moonDir.shadow.camera.left = -28;
-      moonDir.shadow.camera.right = 28;
-      moonDir.shadow.camera.top = 45;
-      moonDir.shadow.camera.bottom = -45;
-    }
-    scene.add(moonDir);
-    scene.add(moonDir.target);
+    const sunDir = new THREE.DirectionalLight(isDay ? 0xfff3d6 : 0xffdfba, isDay ? 2.4 : 2.15);
+    sunDir.position.set(28, 34, 28);
+    sunDir.castShadow = true;
+    const shadowRes = graphicsQuality === 'low' ? 1024 : 2048;
+    sunDir.shadow.mapSize.set(shadowRes, shadowRes);
+    sunDir.shadow.camera.near = 2;
+    sunDir.shadow.camera.far = 140;
+    sunDir.shadow.camera.left = -16;
+    sunDir.shadow.camera.right = 16;
+    sunDir.shadow.camera.top = 72;
+    sunDir.shadow.camera.bottom = -24;
+    sunDir.shadow.bias = -0.0004;
+    sunDir.shadow.normalBias = 0.02;
+    scene.add(sunDir);
+    scene.add(sunDir.target);
 
-    const playerHeadSpot = new THREE.SpotLight(0xdbeafe, isDay ? 0 : 65, 75, Math.PI / 4.2, 0.65, 1.4);
-    if (!isDay) {
-      scene.add(playerHeadSpot);
-      scene.add(playerHeadSpot.target);
-    }
+    const rimFill = new THREE.DirectionalLight(isDay ? 0xbae6fd : 0x7fa3cc, 0.48);
+    rimFill.position.set(-22, 16, -18);
+    scene.add(rimFill);
 
-    const playerChaseFill = new THREE.PointLight(isDay ? 0xffffff : 0x60a5fa, isDay ? 0 : 10, 16, 1.4);
-    if (!isDay) {
-      scene.add(playerChaseFill);
-    }
+    // 7. Track Surface, Textured Grass Terrain, Gravel Runoff, Curbs & Armco Barriers
+    const trackTotalLen = trackLength + 180;
+    const trackCenterZ = trackLength / 2 + 25;
 
-    // 7. Terrain, Asphalt Track, Curbs & Barriers
-    const trackTotalLen = trackLength + 160;
-    const trackCenterZ = trackLength / 2 + 20;
-
-    const valleyGeo = new THREE.PlaneGeometry(540, trackTotalLen + 220);
-    valleyGeo.rotateX(-Math.PI / 2);
-    const valleyMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x264d2b : 0x03050c,
-      roughness: 0.96,
-      metalness: 0.04,
+    // Roadside grass terrain
+    const grassTex = createGrassTexture(isDay);
+    grassTex.repeat.set(34, Math.max(20, Math.round(trackTotalLen / 16)));
+    const terrainGeo = new THREE.PlaneGeometry(560, trackTotalLen + 260);
+    terrainGeo.rotateX(-Math.PI / 2);
+    const terrainMat = new THREE.MeshStandardMaterial({
+      map: grassTex,
+      roughness: 0.94,
+      metalness: 0.02,
+      envMapIntensity: 0.25,
     });
-    const valley = new THREE.Mesh(valleyGeo, valleyMat);
-    valley.position.set(0, -0.05, trackCenterZ);
-    valley.receiveShadow = true;
-    scene.add(valley);
-    disposables.push(valleyGeo, valleyMat);
+    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+    terrain.position.set(0, -0.04, trackCenterZ);
+    terrain.receiveShadow = true;
+    scene.add(terrain);
+    disposables.push(grassTex, terrainGeo, terrainMat);
 
-    const asphaltTex = isDay ? createDayAsphaltTexture() : createAsphaltTexture();
-    asphaltTex.repeat.set(1, Math.max(16, Math.round(trackTotalLen / 20)));
-    const trackGeo = new THREE.PlaneGeometry(17.6, trackTotalLen);
+    // Gravel runoff shoulders flanking both curbs
+    const gravelTex = createGravelTexture(isDay);
+    gravelTex.repeat.set(1, Math.max(28, Math.round(trackTotalLen / 8)));
+    const gravelGeo = new THREE.PlaneGeometry(1.85, trackTotalLen);
+    gravelGeo.rotateX(-Math.PI / 2);
+    const gravelMat = new THREE.MeshStandardMaterial({
+      map: gravelTex,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.25,
+    });
+    [-10.45, 10.45].forEach((x) => {
+      const gravel = new THREE.Mesh(gravelGeo, gravelMat);
+      gravel.position.set(x, -0.015, trackCenterZ);
+      gravel.receiveShadow = true;
+      scene.add(gravel);
+    });
+    disposables.push(gravelTex, gravelGeo, gravelMat);
+
+    // Textured Asphalt Road Surface with Bump Micro-Relief
+    const asphaltTex = createRaceAsphaltTexture(isDay);
+    const asphaltBumpTex = createAsphaltBumpTexture();
+    const asphaltRepeatZ = Math.max(18, Math.round(trackTotalLen / 18));
+    asphaltTex.repeat.set(1, asphaltRepeatZ);
+    asphaltBumpTex.repeat.set(1, asphaltRepeatZ);
+
+    const trackGeo = new THREE.PlaneGeometry(17.8, trackTotalLen);
     trackGeo.rotateX(-Math.PI / 2);
     const trackMat = new THREE.MeshStandardMaterial({
       map: asphaltTex,
-      roughness: isDay ? 0.58 : 0.24,
-      metalness: isDay ? 0.12 : 0.34,
-      envMapIntensity: isDay ? 0.55 : 1.05,
+      bumpMap: asphaltBumpTex,
+      bumpScale: 0.035,
+      roughness: 0.56,
+      metalness: 0.1,
+      envMapIntensity: 0.68,
     });
     const trackMesh = new THREE.Mesh(trackGeo, trackMat);
     trackMesh.position.set(0, 0, trackCenterZ);
     trackMesh.receiveShadow = true;
     scene.add(trackMesh);
-    disposables.push(asphaltTex, trackGeo, trackMat);
+    disposables.push(asphaltTex, asphaltBumpTex, trackGeo, trackMat);
 
-    const curbTex = isDay ? createDayCurbTexture() : createCurbTexture();
-    curbTex.repeat.set(1, Math.max(24, Math.round(trackTotalLen / 11)));
-    const curbGeo = new THREE.BoxGeometry(0.95, 0.05, trackTotalLen);
-    const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.72 });
+    // Painted Rumble Curbs along both track edges
+    const curbTex = createRaceCurbTexture(isDay);
+    curbTex.repeat.set(1, Math.max(28, Math.round(trackTotalLen / 10)));
+    const curbGeo = new THREE.BoxGeometry(0.95, 0.06, trackTotalLen);
+    const curbMat = new THREE.MeshStandardMaterial({
+      map: curbTex,
+      roughness: 0.72,
+      metalness: 0.05,
+    });
     [-9.25, 9.25].forEach((x) => {
       const curb = new THREE.Mesh(curbGeo, curbMat);
-      curb.position.set(x, 0.02, trackCenterZ);
+      curb.position.set(x, 0.022, trackCenterZ);
       curb.receiveShadow = true;
       scene.add(curb);
     });
     disposables.push(curbTex, curbGeo, curbMat);
 
-    const dashCountPerLane = Math.floor((trackLength + 80) / 10);
-    const dashGeo = new THREE.BoxGeometry(0.13, 0.015, 4.0);
-    const dashMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xe2e8f0 : 0x94a3b8, roughness: 0.55 });
-    const dashInstanced = new THREE.InstancedMesh(dashGeo, dashMat, dashCountPerLane * 4);
+    // Painted Dashed Lane Lines (Instanced)
     const dummy = new THREE.Object3D();
+    const dashCountPerLane = Math.floor((trackLength + 90) / 10);
+    const dashGeo = new THREE.BoxGeometry(0.14, 0.012, 3.8);
+    const dashMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0xf1f5f9 : 0xcbd5e1,
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    const dashInstanced = new THREE.InstancedMesh(dashGeo, dashMat, dashCountPerLane * 4);
     let dIdx = 0;
     for (let l = 1; l < 5; l++) {
       const lineX = -8 + l * 3.2;
       for (let i = 0; i < dashCountPerLane; i++) {
-        dummy.position.set(lineX, 0.012, -20 + i * 10);
+        dummy.position.set(lineX, 0.01, -20 + i * 10);
         dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         dashInstanced.setMatrixAt(dIdx++, dummy.matrix);
       }
     }
+    dashInstanced.receiveShadow = true;
     scene.add(dashInstanced);
     disposables.push(dashGeo, dashMat);
 
-    if (!isDay) {
-      const studGeo = new THREE.BoxGeometry(0.14, 0.035, 0.18);
-      const studMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.3, 1.85) });
-      const studInstanced = new THREE.InstancedMesh(studGeo, studMat, dashCountPerLane * 4);
-      let sIdx = 0;
-      for (let l = 1; l < 5; l++) {
-        const lineX = -8 + l * 3.2;
-        for (let i = 0; i < dashCountPerLane; i++) {
-          dummy.position.set(lineX, 0.018, -17.5 + i * 10);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          studInstanced.setMatrixAt(sIdx++, dummy.matrix);
-        }
-      }
-      scene.add(studInstanced);
-      disposables.push(studGeo, studMat);
-    }
-
-    const chevronGeo = new THREE.BoxGeometry(0.85, 0.018, 0.16);
-    const chevronMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.08, 0.58, 0.92) : new THREE.Color(0.25, 1.35, 2.0),
+    // Realistic Concrete + Steel Armco Guardrails & Instanced Barrier Posts
+    const concreteMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x94a3b8 : 0x3b424f,
+      roughness: 0.85,
+      metalness: 0.08,
     });
-    const chevronZSteps: number[] = [];
-    for (let z = 35; z < trackLength - 15; z += 45) {
-      chevronZSteps.push(z);
-    }
-    if (chevronZSteps.length > 0) {
-      const chevronInst = new THREE.InstancedMesh(chevronGeo, chevronMat, chevronZSteps.length * 2);
-      let cIdx = 0;
-      chevronZSteps.forEach((z) => {
-        [-1, 1].forEach((side) => {
-          dummy.position.set(side * 0.34, 0.015, z);
-          dummy.rotation.set(0, side * -0.55, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          chevronInst.setMatrixAt(cIdx++, dummy.matrix);
-        });
-      });
-      scene.add(chevronInst);
-    }
-    disposables.push(chevronGeo, chevronMat);
-
-    const barrierMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x94a3b8 : 0x0f1420,
-      metalness: isDay ? 0.55 : 0.82,
-      roughness: 0.35,
+    const guardrailMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0xcbd5e1 : 0x64748b,
+      roughness: 0.38,
+      metalness: 0.78,
+      envMapIntensity: 0.9,
     });
-    const railGeo = new THREE.BoxGeometry(0.42, 0.78, trackTotalLen);
-    [-10.0, 10.0].forEach((x) => {
-      const rail = new THREE.Mesh(railGeo, barrierMat);
-      rail.position.set(x, 0.39, trackCenterZ);
+    const baseWallGeo = new THREE.BoxGeometry(0.46, 0.42, trackTotalLen);
+    const armcoGeo = new THREE.BoxGeometry(0.22, 0.34, trackTotalLen);
+    [-11.35, 11.35].forEach((x) => {
+      const wall = new THREE.Mesh(baseWallGeo, concreteMat);
+      wall.position.set(x, 0.21, trackCenterZ);
+      wall.receiveShadow = true;
+      wall.castShadow = true;
+      scene.add(wall);
+
+      const rail = new THREE.Mesh(armcoGeo, guardrailMat);
+      rail.position.set(x > 0 ? x - 0.14 : x + 0.14, 0.58, trackCenterZ);
       rail.receiveShadow = true;
       scene.add(rail);
     });
+    disposables.push(concreteMat, guardrailMat, baseWallGeo, armcoGeo);
 
-    const neonLeftMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.88, 0.22, 0.22) : new THREE.Color(1.75, 0.28, 0.25),
+    // Instanced Steel Barrier Posts & Safety Reflectors
+    const postSpacing = 8;
+    const postSteps = Math.floor((trackTotalLen - 20) / postSpacing);
+    const postGeo = new THREE.BoxGeometry(0.14, 0.78, 0.14);
+    const reflectorGeo = new THREE.BoxGeometry(0.06, 0.14, 0.18);
+    const reflectorMat = new THREE.MeshStandardMaterial({
+      color: 0xff4d3d,
+      roughness: 0.35,
+      metalness: 0.2,
+      emissive: new THREE.Color(0x5a1810),
     });
-    const neonRightMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.06, 0.55, 0.88) : new THREE.Color(0.22, 1.4, 2.05),
-    });
-    const neonGeo = new THREE.BoxGeometry(0.06, 0.06, trackTotalLen);
-    const neonL = new THREE.Mesh(neonGeo, neonLeftMat);
-    neonL.position.set(-9.76, 0.8, trackCenterZ);
-    scene.add(neonL);
-    const neonR = new THREE.Mesh(neonGeo, neonRightMat);
-    neonR.position.set(9.76, 0.8, trackCenterZ);
-    scene.add(neonR);
-    disposables.push(barrierMat, railGeo, neonLeftMat, neonRightMat, neonGeo);
+    const postInst = new THREE.InstancedMesh(postGeo, guardrailMat, postSteps * 2);
+    const reflInst = new THREE.InstancedMesh(reflectorGeo, reflectorMat, Math.ceil(postSteps / 2) * 2);
+    let pIdx = 0;
+    let rIdx = 0;
+    for (let i = 0; i < postSteps; i++) {
+      const z = -25 + i * postSpacing;
+      [-11.18, 11.18].forEach((x) => {
+        dummy.position.set(x, 0.39, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postInst.setMatrixAt(pIdx++, dummy.matrix);
 
-    // 8. Checkered Start & Finish Lines + Gantry Arches
+        if (i % 2 === 0 && rIdx < reflInst.count) {
+          dummy.position.set(x > 0 ? x - 0.1 : x + 0.1, 0.62, z);
+          dummy.updateMatrix();
+          reflInst.setMatrixAt(rIdx++, dummy.matrix);
+        }
+      });
+    }
+    scene.add(postInst);
+    scene.add(reflInst);
+    disposables.push(postGeo, reflectorGeo, reflectorMat);
+
+    // 8. Checkered Start & Finish Lines + Steel Circuit Gantries
     const checkerTex = createCheckeredTexture(20, 3);
-    const checkerGeo = new THREE.PlaneGeometry(17.6, 3.2);
+    const checkerGeo = new THREE.PlaneGeometry(17.8, 3.2);
     checkerGeo.rotateX(-Math.PI / 2);
-    const checkerMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.5 });
+    const checkerMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.58 });
 
     const startChecker = new THREE.Mesh(checkerGeo, checkerMat);
-    startChecker.position.set(0, 0.02, 2.5);
+    startChecker.position.set(0, 0.015, 2.5);
+    startChecker.receiveShadow = true;
     scene.add(startChecker);
 
     const finishChecker = new THREE.Mesh(checkerGeo, checkerMat);
-    finishChecker.position.set(0, 0.02, trackLength);
+    finishChecker.position.set(0, 0.015, trackLength);
+    finishChecker.receiveShadow = true;
     scene.add(finishChecker);
     disposables.push(checkerTex, checkerGeo, checkerMat);
 
-    const buildGantry = (zPos: number, bannerColor: THREE.Color) => {
-      const pillarGeo = new THREE.BoxGeometry(0.9, 7.2, 0.9);
-      const pillarMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x334155 : 0x0d111c,
-        metalness: 0.7,
-        roughness: 0.35,
-      });
-      const stripGeo = new THREE.BoxGeometry(0.14, 5.6, 0.14);
-      const stripMat = new THREE.MeshBasicMaterial({ color: bannerColor });
-      [-10.2, 10.2].forEach((x) => {
-        const p = new THREE.Mesh(pillarGeo, pillarMat);
-        p.position.set(x, 3.6, zPos);
-        scene.add(p);
+    addCircuitGantry(scene, disposables, 2.5, 0xff4d3d, isDay);
+    addCircuitGantry(scene, disposables, trackLength, 0xf5b942, isDay);
 
-        const strip = new THREE.Mesh(stripGeo, stripMat);
-        strip.position.set(x > 0 ? x - 0.48 : x + 0.48, 3.4, zPos - 0.42);
-        scene.add(strip);
-      });
-
-      const beamGeo = new THREE.BoxGeometry(21.4, 1.35, 0.9);
-      const beamMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x1e293b : 0x080b14,
-        metalness: 0.65,
-        roughness: 0.35,
-      });
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(0, 6.6, zPos);
-      scene.add(beam);
-
-      const ledGeo = new THREE.BoxGeometry(19.2, 0.36, 0.98);
-      const ledMat = new THREE.MeshBasicMaterial({ color: bannerColor });
-      const led = new THREE.Mesh(ledGeo, ledMat);
-      led.position.set(0, 6.6, zPos);
-      scene.add(led);
-
-      disposables.push(pillarGeo, pillarMat, stripGeo, stripMat, beamGeo, beamMat, ledGeo, ledMat);
-    };
-
-    buildGantry(2.5, isDay ? new THREE.Color(0.95, 0.3, 0.24) : new THREE.Color(1.7, 0.35, 0.25));
-    buildGantry(trackLength, isDay ? new THREE.Color(0.96, 0.72, 0.15) : new THREE.Color(1.9, 1.35, 0.3));
-
-    const mileGeo = new THREE.BoxGeometry(0.28, 2.2, 0.55);
-    const mileMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x334155 : 0x0e1424,
-      metalness: 0.65,
-      roughness: 0.4,
+    // 9. Instanced Roadside Environment (Trees, Grandstands, Track Banners, Distance Signs, Light Poles)
+    // 9a. Repeating Low-Poly Trees (2-tier foliage + trunk, per-instance color variation)
+    const treeCount =
+      graphicsQuality === 'low'
+        ? Math.min(110, Math.max(40, Math.round(trackLength / 35)))
+        : Math.min(280, Math.max(84, Math.round(trackLength / 16)));
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.3, 2.5, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x5c4033 : 0x3b2d23,
+      roughness: 0.92,
     });
-    const mileLedGeo = new THREE.BoxGeometry(0.32, 0.28, 0.58);
-    const mileLedMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.96, 0.68, 0.12) : new THREE.Color(1.5, 1.15, 0.25),
+    const lowerCrownGeo = new THREE.ConeGeometry(1.75, 3.6, 7);
+    const upperCrownGeo = new THREE.ConeGeometry(1.26, 3.0, 7);
+    const foliageMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.02,
     });
-    disposables.push(mileGeo, mileMat, mileLedGeo, mileLedMat);
 
-    const mileZSteps: number[] = [];
-    for (let mz = 100; mz < trackLength; mz += 100) {
-      mileZSteps.push(mz);
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    const lowerCrownInst = new THREE.InstancedMesh(lowerCrownGeo, foliageMat, treeCount);
+    const upperCrownInst = new THREE.InstancedMesh(upperCrownGeo, foliageMat, treeCount);
+
+    const treePalette = isDay
+      ? [new THREE.Color(0x1e6b34), new THREE.Color(0x287a3d), new THREE.Color(0x18582c), new THREE.Color(0x368042)]
+      : [new THREE.Color(0x213a25), new THREE.Color(0x29462b), new THREE.Color(0x1a3020), new THREE.Color(0x324d2d)];
+
+    for (let i = 0; i < treeCount; i++) {
+      const zPos = -20 + (i / treeCount) * (trackLength + 120);
+      const isRight = i % 2 === 0;
+      const bandOffset = ((i * 19) % 24) + (((i * 7) % 5) * 1.4);
+      const xPos = (isRight ? 1 : -1) * (16.5 + bandOffset);
+      const scale = 0.85 + ((i * 11) % 6) * 0.14;
+      const rotY = ((i * 47) % 360) * (Math.PI / 180);
+
+      dummy.position.set(xPos, 1.25 * scale, zPos);
+      dummy.scale.set(scale, scale, scale);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(xPos, 3.3 * scale, zPos);
+      dummy.updateMatrix();
+      lowerCrownInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(xPos, 5.1 * scale, zPos);
+      dummy.updateMatrix();
+      upperCrownInst.setMatrixAt(i, dummy.matrix);
+
+      const tint = treePalette[i % treePalette.length];
+      lowerCrownInst.setColorAt(i, tint);
+      upperCrownInst.setColorAt(i, tint);
     }
-    if (mileZSteps.length > 0) {
-      const postInst = new THREE.InstancedMesh(mileGeo, mileMat, mileZSteps.length * 2);
-      const capInst = new THREE.InstancedMesh(mileLedGeo, mileLedMat, mileZSteps.length * 2);
-      let mIdx = 0;
-      mileZSteps.forEach((mz) => {
-        [-10.6, 10.6].forEach((x) => {
+    if (lowerCrownInst.instanceColor) lowerCrownInst.instanceColor.needsUpdate = true;
+    if (upperCrownInst.instanceColor) upperCrownInst.instanceColor.needsUpdate = true;
+    scene.add(trunkInst);
+    scene.add(lowerCrownInst);
+    scene.add(upperCrownInst);
+    disposables.push(trunkGeo, trunkMat, lowerCrownGeo, upperCrownGeo, foliageMat);
+
+    // 9b. Occasional Instanced Grandstands
+    const standZSteps: number[] = [];
+    for (let sz = 32; sz <= trackLength - 12; sz += 128) {
+      standZSteps.push(sz);
+    }
+    if (standZSteps.length > 0) {
+      const standCount = standZSteps.length * 2;
+      const standBaseGeo = new THREE.BoxGeometry(6.8, 3.6, 28);
+      const standBaseMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0x475569 : 0x262d3a,
+        roughness: 0.8,
+        metalness: 0.25,
+      });
+      const standRoofGeo = new THREE.BoxGeometry(7.8, 0.32, 29);
+      const standRoofMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0x1e293b : 0x161b24,
+        roughness: 0.5,
+        metalness: 0.6,
+      });
+      const standTrimGeo = new THREE.BoxGeometry(0.25, 0.36, 29.1);
+      const standTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xff4d3d,
+        roughness: 0.45,
+        metalness: 0.2,
+      });
+
+      const standInst = new THREE.InstancedMesh(standBaseGeo, standBaseMat, standCount);
+      const roofInst = new THREE.InstancedMesh(standRoofGeo, standRoofMat, standCount);
+      const trimInst = new THREE.InstancedMesh(standTrimGeo, standTrimMat, standCount);
+
+      let sIdx = 0;
+      standZSteps.forEach((sz) => {
+        [-19.5, 19.5].forEach((x) => {
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
-          dummy.position.set(x, 1.1, mz);
-          dummy.updateMatrix();
-          postInst.setMatrixAt(mIdx, dummy.matrix);
 
-          dummy.position.set(x, 2.0, mz);
+          dummy.position.set(x, 1.8, sz);
           dummy.updateMatrix();
-          capInst.setMatrixAt(mIdx, dummy.matrix);
-          mIdx += 1;
+          standInst.setMatrixAt(sIdx, dummy.matrix);
+
+          dummy.position.set(x, 4.15, sz);
+          dummy.updateMatrix();
+          roofInst.setMatrixAt(sIdx, dummy.matrix);
+
+          dummy.position.set(x > 0 ? x - 3.9 : x + 3.9, 4.15, sz);
+          dummy.updateMatrix();
+          trimInst.setMatrixAt(sIdx, dummy.matrix);
+          sIdx++;
         });
       });
-      scene.add(postInst);
-      scene.add(capInst);
+      scene.add(standInst);
+      scene.add(roofInst);
+      scene.add(trimInst);
+      disposables.push(standBaseGeo, standBaseMat, standRoofGeo, standRoofMat, standTrimGeo, standTrimMat);
     }
 
-    // 9. Highway Light Poles + Road Pools (Night) - instanced for smooth 4-min tracks
-    const towerInterval = graphicsQuality === 'low' ? 110 : 62;
-    const poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 10.5, 8);
-    const poleMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x475569 : 0x111827,
-      metalness: 0.75,
-      roughness: 0.35,
-    });
-    const armGeo = new THREE.BoxGeometry(2.6, 0.14, 0.22);
-    const bulbGeo = new THREE.BoxGeometry(1.4, 0.08, 0.28);
-    const lampMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.88, 0.92, 0.98) : new THREE.Color(1.45, 1.75, 2.15),
-    });
+    // 9c. Instanced Trackside Hoarding Banners (Charcoal + Red-Orange/Gold Racing Stripes)
+    const bannerTex = createTrackBannerTexture();
+    const bannerZSteps: number[] = [];
+    for (let bz = 14; bz <= trackLength + 20; bz += 48) {
+      bannerZSteps.push(bz);
+    }
+    if (bannerZSteps.length > 0) {
+      const bannerCount = bannerZSteps.length * 2;
+      const boardGeo = new THREE.BoxGeometry(0.18, 1.15, 7.5);
+      const boardMat = new THREE.MeshStandardMaterial({
+        map: bannerTex,
+        roughness: 0.55,
+        metalness: 0.15,
+      });
+      const bPostGeo = new THREE.BoxGeometry(0.12, 1.4, 0.12);
+      const bPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 });
 
-    const glowTex = createGlowSpriteTexture();
-    const poolGeo = new THREE.PlaneGeometry(11, 11);
-    poolGeo.rotateX(-Math.PI / 2);
-    const poolMat = new THREE.MeshBasicMaterial({
-      map: glowTex,
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: isDay ? 0 : 0.16,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    disposables.push(poleGeo, poleMat, armGeo, bulbGeo, lampMat, glowTex, poolGeo, poolMat);
+      const boardInst = new THREE.InstancedMesh(boardGeo, boardMat, bannerCount);
+      const bPostInst = new THREE.InstancedMesh(bPostGeo, bPostMat, bannerCount * 2);
 
+      let bIdx = 0;
+      let bpIdx = 0;
+      bannerZSteps.forEach((bz) => {
+        [-12.25, 12.25].forEach((x) => {
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.position.set(x, 0.95, bz);
+          dummy.updateMatrix();
+          boardInst.setMatrixAt(bIdx++, dummy.matrix);
+
+          [-2.6, 2.6].forEach((dz) => {
+            dummy.position.set(x > 0 ? x + 0.12 : x - 0.12, 0.7, bz + dz);
+            dummy.updateMatrix();
+            bPostInst.setMatrixAt(bpIdx++, dummy.matrix);
+          });
+        });
+      });
+      scene.add(boardInst);
+      scene.add(bPostInst);
+      disposables.push(bannerTex, boardGeo, boardMat, bPostGeo, bPostMat);
+    } else {
+      disposables.push(bannerTex);
+    }
+
+    // 9d. Instanced Distance Marker Boards & Slim Circuit Light Poles
+    const signZSteps: number[] = [];
+    for (let mz = 100; mz < trackLength; mz += 100) {
+      signZSteps.push(mz);
+    }
+    if (signZSteps.length > 0) {
+      const signPostGeo = new THREE.BoxGeometry(0.14, 1.9, 0.14);
+      const signFaceGeo = new THREE.BoxGeometry(0.16, 0.75, 1.15);
+      const signPostMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, metalness: 0.7, roughness: 0.4 });
+      const signFaceMat = new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.45, metalness: 0.2 });
+
+      const sPostInst = new THREE.InstancedMesh(signPostGeo, signPostMat, signZSteps.length * 2);
+      const sFaceInst = new THREE.InstancedMesh(signFaceGeo, signFaceMat, signZSteps.length * 2);
+      let si = 0;
+      signZSteps.forEach((mz) => {
+        [-10.9, 10.9].forEach((x) => {
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.position.set(x, 0.95, mz);
+          dummy.updateMatrix();
+          sPostInst.setMatrixAt(si, dummy.matrix);
+
+          dummy.position.set(x, 1.85, mz);
+          dummy.updateMatrix();
+          sFaceInst.setMatrixAt(si, dummy.matrix);
+          si++;
+        });
+      });
+      scene.add(sPostInst);
+      scene.add(sFaceInst);
+      disposables.push(signPostGeo, signFaceGeo, signPostMat, signFaceMat);
+    }
+
+    const towerInterval = graphicsQuality === 'low' ? 110 : 72;
     const towerZSteps: number[] = [];
     for (let z = 30; z <= trackLength + 30; z += towerInterval) {
       towerZSteps.push(z);
     }
     if (towerZSteps.length > 0) {
+      const poleGeo = new THREE.CylinderGeometry(0.12, 0.18, 9.8, 8);
+      const poleMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0x475569 : 0x262e3d,
+        metalness: 0.75,
+        roughness: 0.38,
+      });
+      const armGeo = new THREE.BoxGeometry(2.4, 0.14, 0.2);
+      const lampGeo = new THREE.BoxGeometry(1.2, 0.09, 0.28);
+      const lampMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.3,
+        metalness: 0.2,
+      });
       const towerCount = towerZSteps.length * 2;
       const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, towerCount);
       const armInst = new THREE.InstancedMesh(armGeo, poleMat, towerCount);
-      const bulbInst = new THREE.InstancedMesh(bulbGeo, lampMat, towerCount);
-      const poolInst = !isDay ? new THREE.InstancedMesh(poolGeo, poolMat, towerCount) : null;
+      const lampInst = new THREE.InstancedMesh(lampGeo, lampMat, towerCount);
 
       let tIdx = 0;
       towerZSteps.forEach((z) => {
-        [-11.8, 11.8].forEach((x) => {
+        [-12.6, 12.6].forEach((x) => {
           const sign = x < 0 ? 1 : -1;
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
 
-          dummy.position.set(x, 5.25, z);
+          dummy.position.set(x, 4.9, z);
           dummy.updateMatrix();
           poleInst.setMatrixAt(tIdx, dummy.matrix);
 
-          dummy.position.set(x + sign * 1.25, 10.45, z);
+          dummy.position.set(x + sign * 1.15, 9.75, z);
           dummy.updateMatrix();
           armInst.setMatrixAt(tIdx, dummy.matrix);
 
-          dummy.position.set(x + sign * 1.8, 10.35, z);
+          dummy.position.set(x + sign * 1.65, 9.65, z);
           dummy.updateMatrix();
-          bulbInst.setMatrixAt(tIdx, dummy.matrix);
-
-          if (poolInst) {
-            dummy.position.set(x + sign * 4.4, 0.016, z);
-            dummy.updateMatrix();
-            poolInst.setMatrixAt(tIdx, dummy.matrix);
-          }
-          tIdx += 1;
+          lampInst.setMatrixAt(tIdx, dummy.matrix);
+          tIdx++;
         });
       });
       scene.add(poleInst);
       scene.add(armInst);
-      scene.add(bulbInst);
-      if (poolInst) scene.add(poolInst);
+      scene.add(lampInst);
+      disposables.push(poleGeo, poleMat, armGeo, lampGeo, lampMat);
     }
 
-    // Grandstands flanking Start & Finish
-    const standGeo = new THREE.BoxGeometry(7, 4.5, 36);
-    const standMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x334155 : 0x0b101d,
-      roughness: 0.75,
-      metalness: 0.3,
-    });
-    const roofGeo = new THREE.BoxGeometry(8.2, 0.3, 37);
-    const roofTrimMat = new THREE.MeshBasicMaterial({
-      color: isDay ? new THREE.Color(0.08, 0.52, 0.88) : new THREE.Color(0.25, 1.15, 1.85),
-    });
-    [22, trackLength - 18].forEach((z) => {
-      [-17, 17].forEach((x) => {
-        const stand = new THREE.Mesh(standGeo, standMat);
-        stand.position.set(x, 2.25, z);
-        scene.add(stand);
-
-        const roof = new THREE.Mesh(roofGeo, roofTrimMat);
-        roof.position.set(x, 4.7, z);
-        scene.add(roof);
-      });
-    });
-    disposables.push(standGeo, standMat, roofGeo, roofTrimMat);
-
-    // City Skyline (Glass Towers in Day vs Illuminated Windows at Night)
-    if (graphicsQuality !== 'low') {
-      const skyTex = isDay ? createDaySkyscraperTexture() : createSkyscraperTexture();
-      const bldgCount = Math.min(160, Math.max(38, Math.round(trackLength / 32)));
-      const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
-      const bldgMat = isDay
-        ? new THREE.MeshStandardMaterial({ map: skyTex, roughness: 0.35, metalness: 0.35 })
-        : new THREE.MeshBasicMaterial({ map: skyTex, color: 0x8ea0ba });
-      const bldgInst = new THREE.InstancedMesh(bldgGeo, bldgMat, bldgCount);
-      for (let i = 0; i < bldgCount; i++) {
-        const isRight = i % 2 === 0;
-        const bx = (isRight ? 1 : -1) * (40 + (i % 5) * 14);
-        const bz = (i / bldgCount) * (trackLength + 200);
-        const bh = 22 + ((i * 13) % 44);
-        const bw = 11 + ((i * 7) % 12);
-        dummy.position.set(bx, bh / 2 - 0.2, bz);
-        dummy.scale.set(bw, bh, bw);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        bldgInst.setMatrixAt(i, dummy.matrix);
-      }
-      scene.add(bldgInst);
-
-      const trackMistTex = isDay ? createDayHorizonMistTexture() : createHorizonMistTexture();
-      const trackMistGeo = new THREE.PlaneGeometry(trackTotalLen + 220, 18);
-      const trackMistMat = new THREE.MeshBasicMaterial({
-        map: trackMistTex,
-        transparent: true,
-        opacity: isDay ? 0.65 : 0.52,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      [-34, 34].forEach((x) => {
-        const mist = new THREE.Mesh(trackMistGeo, trackMistMat);
-        mist.rotation.y = Math.PI / 2;
-        mist.position.set(x, 7.5, trackCenterZ);
-        scene.add(mist);
-      });
-      disposables.push(skyTex, bldgGeo, bldgMat, trackMistTex, trackMistGeo, trackMistMat);
-    }
-
-    // Trackside Pines (Lush Green in Day vs Dark Midnight Silhouettes at Night)
-    const treeCount =
-      graphicsQuality === 'low'
-        ? Math.min(90, Math.max(30, Math.round(trackLength / 50)))
-        : Math.min(260, Math.max(64, Math.round(trackLength / 22)));
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.8, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x5c4033 : 0x0b0e17,
-      roughness: 0.9,
-    });
-    const crownGeo = new THREE.ConeGeometry(1.75, 4.4, 6);
-    const crownMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x15803d : 0x08131a,
-      roughness: 0.85,
-    });
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-    const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
-
-    for (let i = 0; i < treeCount; i++) {
-      const zPos = (i / treeCount) * (trackLength + 100);
-      const isRight = i % 2 === 0;
-      const xPos = (isRight ? 1 : -1) * (16 + ((i * 17) % 14));
-      const scale = 0.85 + ((i * 11) % 5) * 0.12;
-
-      dummy.position.set(xPos, 1.4 * scale, zPos);
-      dummy.scale.set(scale, scale, scale);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      trunkInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(xPos, 4.0 * scale, zPos);
-      dummy.updateMatrix();
-      crownInst.setMatrixAt(i, dummy.matrix);
-    }
-    scene.add(trunkInst);
-    scene.add(crownInst);
-    disposables.push(trunkGeo, trunkMat, crownGeo, crownMat);
-
-    // 10. Speed Wind-Streak Particles
-    const streakCount = graphicsQuality === 'low' ? 25 : 65;
+    // 10. Roadside Motion-Blur Speed Streaks (LineSegments along track shoulders)
+    const streakCount = graphicsQuality === 'low' ? 36 : 72;
     const streakGeo = new THREE.BufferGeometry();
     const streakPos = new Float32Array(streakCount * 6);
     const streakSeeds = new Float32Array(streakCount * 3);
     for (let i = 0; i < streakCount; i++) {
-      streakSeeds[i * 3] = (Math.random() - 0.5) * 24;
-      streakSeeds[i * 3 + 1] = 0.6 + Math.random() * 5.2;
-      streakSeeds[i * 3 + 2] = Math.random() * 45;
+      const side = i % 2 === 0 ? -1 : 1;
+      streakSeeds[i * 3] = side * (8.4 + Math.random() * 6.8);
+      streakSeeds[i * 3 + 1] = 0.22 + Math.random() * 2.4;
+      streakSeeds[i * 3 + 2] = Math.random() * 44;
     }
     streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
     const streakMat = new THREE.LineBasicMaterial({
-      color: isDay ? 0xf8fafc : 0x7dd3fc,
+      color: isDay ? 0xf8fafc : 0xcbd5e1,
       transparent: true,
       opacity: 0.0,
     });
@@ -697,26 +706,166 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(speedStreaks);
     disposables.push(streakGeo, streakMat);
 
-    // 11. Build All 5 Cars (Night ground beams in Night mode; real sun shadows in Day mode)
+    // 11. Pooled Exhaust & Tire-Wake Dust Particle System (single GPU draw call)
+    const spriteTex = createGlowSpriteTexture();
+    const particlePositions = new Float32Array(MAX_TRAIL_PARTICLES * 3);
+    const particleColors = new Float32Array(MAX_TRAIL_PARTICLES * 3);
+    const particleSizes = new Float32Array(MAX_TRAIL_PARTICLES);
+    const particleAlphas = new Float32Array(MAX_TRAIL_PARTICLES);
+    const particleVel = new Float32Array(MAX_TRAIL_PARTICLES * 3);
+    const particleLife = new Float32Array(MAX_TRAIL_PARTICLES);
+    const particleMaxLife = new Float32Array(MAX_TRAIL_PARTICLES);
+
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    particleGeo.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+    particleGeo.setAttribute('aSize', new THREE.BufferAttribute(particleSizes, 1));
+    particleGeo.setAttribute('aAlpha', new THREE.BufferAttribute(particleAlphas, 1));
+
+    const particleMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uSprite: { value: spriteTex },
+        uPixelRatio: { value: dpr },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        varying float vAlpha;
+        varying vec3 vColor;
+        uniform float uPixelRatio;
+        void main() {
+          vAlpha = aAlpha;
+          vColor = color;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (220.0 / max(-mvPos.z, 1.0));
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uSprite;
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          if (vAlpha <= 0.01) discard;
+          vec4 tex = texture2D(uSprite, gl_PointCoord);
+          gl_FragColor = vec4(vColor, tex.a * vAlpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+    });
+
+    const particlePoints = new THREE.Points(particleGeo, particleMat);
+    particlePoints.frustumCulled = false;
+    scene.add(particlePoints);
+    disposables.push(spriteTex, particleGeo, particleMat);
+
+    let particleCursor = 0;
+    const emitParticle = (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      r: number,
+      g: number,
+      b: number,
+      size: number,
+      maxLife: number,
+    ) => {
+      const idx = particleCursor;
+      particleCursor = (particleCursor + 1) % MAX_TRAIL_PARTICLES;
+
+      particlePositions[idx * 3] = x;
+      particlePositions[idx * 3 + 1] = y;
+      particlePositions[idx * 3 + 2] = z;
+
+      particleVel[idx * 3] = vx;
+      particleVel[idx * 3 + 1] = vy;
+      particleVel[idx * 3 + 2] = vz;
+
+      particleColors[idx * 3] = r;
+      particleColors[idx * 3 + 1] = g;
+      particleColors[idx * 3 + 2] = b;
+
+      particleSizes[idx] = size;
+      particleAlphas[idx] = 0.45;
+      particleLife[idx] = maxLife;
+      particleMaxLife[idx] = maxLife;
+    };
+
+    // 12. Build All 5 Sculpted Le Mans Prototype Cars + Subtle Underbody Contact Shadow
+    const contactTex = createContactShadowTexture();
+    const contactGeo = new THREE.PlaneGeometry(2.55, 5.15);
+    contactGeo.rotateX(-Math.PI / 2);
+    const contactMat = new THREE.MeshBasicMaterial({
+      map: contactTex,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    disposables.push(contactTex, contactGeo, contactMat);
+
+    let isDisposed = false;
     const carGroupMap = new Map<string, THREE.Group>();
+    const emitCooldownMap = new Map<string, number>();
+
     racersRef.current.forEach((racer) => {
       let vehicleSpec = playerVehicle;
       if (!racer.isPlayer) {
         const found = VEHICLES.find((v) => v.id === racer.vehicleId);
         if (found) vehicleSpec = found;
       }
+      const carRoot = new THREE.Group();
       const carMesh = buildCarMesh(vehicleSpec, {
         primaryColor: racer.color,
+        secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
         withNitroFlames: true,
-        withNightGroundFX: !isDay,
+        withNightGroundFX: false,
+        racePrototype: !vehicleSpec.modelUrl,
       });
+      carRoot.add(carMesh);
+      carRoot.userData.nitroFlames = carMesh.userData.nitroFlames;
+
+      if (vehicleSpec.modelUrl) {
+        loadExternalCarModel(vehicleSpec.modelUrl, {
+          primaryColor: racer.color,
+          secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
+          targetLength: 4.65,
+        })
+          .then((externalModel) => {
+            if (isDisposed) return;
+            carRoot.remove(carMesh);
+            carRoot.userData.nitroFlames = undefined;
+            carMesh.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                m.geometry?.dispose();
+                if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
+                else m.material?.dispose();
+              }
+            });
+            carRoot.add(externalModel);
+          })
+          .catch(() => {
+            // Keep instant fallback mesh if load fails
+          });
+      }
+
+      const contactShadow = new THREE.Mesh(contactGeo, contactMat);
+      contactShadow.position.set(0, 0.014, 0);
+      carRoot.add(contactShadow);
+
       const initialX = LANE_X[racer.lane] ?? 0;
-      carMesh.position.set(initialX, 0, 0);
-      scene.add(carMesh);
-      carGroupMap.set(racer.id, carMesh);
+      carRoot.position.set(initialX, 0, 0);
+      scene.add(carRoot);
+      carGroupMap.set(racer.id, carRoot);
+      emitCooldownMap.set(racer.id, 0);
     });
 
-    // 12. Equalized AI Pacing & 1:1 WPM-to-KM/H Animation Loop
+    // 13. Race Physics, Chase Camera, Shadows, Motion Streaks & Exhaust/Dust Loop
     let animationFrameId = 0;
     let lastTime = performance.now();
     let lastHudSync = 0;
@@ -735,7 +884,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       let playerCurrentKmh = 0;
       let playerTargetKmh = 0;
 
-      // Decay temporary vehicle surge boost smoothly back to 1:1 WPM = KM/H
       activeSurgeRef.current = THREE.MathUtils.lerp(activeSurgeRef.current, 0, delta * 2.2);
 
       let botIdx = 0;
@@ -744,7 +892,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         if (isRaceActiveRef.current && !racer.finished) {
           if (racer.isPlayer) {
-            // Smoothly coast speed & real displayed WPM down if player stops typing (>2.8s)
             const idleMs = currentTime - lastKeyTimeRef.current;
             const isIdle = lastKeyTimeRef.current > 0 && idleMs > 2800;
             const idleDecay = isIdle ? Math.exp(-(idleMs - 2800) / 3800) : 1;
@@ -833,7 +980,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const accelDiff = racer.isPlayer
             ? THREE.MathUtils.clamp((playerTargetKmh - racer.speed) / 26, -0.75, 1)
             : 0;
-          const accelPitch = THREE.MathUtils.clamp(-accelDiff * 0.045, -0.045, 0.032);
+          const accelPitch = THREE.MathUtils.clamp(-accelDiff * 0.04, -0.04, 0.028);
           updateCarDynamics(
             mesh,
             wheelAngle,
@@ -841,8 +988,71 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             tSec,
             isRaceActiveRef.current ? accelPitch : 0,
           );
+
+          // Emit visible exhaust & tire-wake dust particles behind moving cars
+          if (isRaceActiveRef.current && racer.speed > 5) {
+            const nextCd = (emitCooldownMap.get(racer.id) || 0) - delta;
+            if (nextCd <= 0) {
+              const interval = THREE.MathUtils.clamp(0.085 - racer.speed * 0.0006, 0.028, 0.085);
+              emitCooldownMap.set(racer.id, interval);
+
+              const boostTint = racer.isPlayer && (activeSurgeRef.current > 2 || racer.speed > 55);
+              const tireSide = Math.random() > 0.5 ? 0.72 : -0.72;
+              // Tire wake dust puff
+              emitParticle(
+                mesh.position.x + tireSide + (Math.random() - 0.5) * 0.16,
+                0.15 + Math.random() * 0.08,
+                mesh.position.z - 1.95,
+                (Math.random() - 0.5) * 0.45,
+                0.32 + Math.random() * 0.25,
+                -worldSpeed * 0.18 - 1.2,
+                0.56,
+                0.58,
+                0.62,
+                0.36 + Math.min(racer.speed / 120, 0.4),
+                0.52,
+              );
+              // Central exhaust wisp (subtle warm amber tint when boosting)
+              emitParticle(
+                mesh.position.x + (Math.random() > 0.5 ? 0.22 : -0.22),
+                0.28,
+                mesh.position.z - 2.24,
+                (Math.random() - 0.5) * 0.25,
+                0.2 + Math.random() * 0.2,
+                -worldSpeed * 0.22 - 2.2,
+                boostTint ? 0.85 : 0.42,
+                boostTint ? 0.46 : 0.44,
+                boostTint ? 0.26 : 0.48,
+                0.26,
+                0.38,
+              );
+            } else {
+              emitCooldownMap.set(racer.id, nextCd);
+            }
+          }
         }
       });
+
+      // Update pooled dust/exhaust particles
+      for (let i = 0; i < MAX_TRAIL_PARTICLES; i++) {
+        if (particleLife[i] > 0) {
+          particleLife[i] -= delta;
+          if (particleLife[i] <= 0) {
+            particleAlphas[i] = 0;
+          } else {
+            const ageNorm = 1 - particleLife[i] / particleMaxLife[i];
+            particlePositions[i * 3] += particleVel[i * 3] * delta;
+            particlePositions[i * 3 + 1] += particleVel[i * 3 + 1] * delta;
+            particlePositions[i * 3 + 2] += particleVel[i * 3 + 2] * delta;
+            particleSizes[i] += delta * 1.15;
+            particleAlphas[i] = (1 - ageNorm) * 0.42;
+          }
+        }
+      }
+      (particleGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (particleGeo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+      (particleGeo.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
+      (particleGeo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
 
       const sorted = [...currentRacers].sort((a, b) => {
         if (a.finished && b.finished) return (a.finishTime || 0) - (b.finishTime || 0);
@@ -877,57 +1087,59 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         audio.setEngineSpeedRatio(THREE.MathUtils.clamp(playerCurrentKmh / 95, 0, 1.4));
       }
 
-      // Elevated Chase Camera + Moving Headlights + Shadow Frustum
+      // Low, Close Third-Person Chase Camera + Continuous Sway/Bob + Speed FOV + Moving Sun Shadow Frustum
       if (playerRacer) {
         const playerMesh = carGroupMap.get(playerRacer.id);
         if (playerMesh) {
-          moonDir.position.set(isDay ? 34 : -28, isDay ? 52 : 42, playerMesh.position.z + 30);
-          moonDir.target.position.set(0, 0, playerMesh.position.z + 10);
+          sunDir.position.set(28, 34, playerMesh.position.z + 28);
+          sunDir.target.position.set(0, 0, playerMesh.position.z + 16);
 
-          playerHeadSpot.position.set(playerMesh.position.x, 1.1, playerMesh.position.z + 2.0);
-          playerHeadSpot.target.position.set(playerMesh.position.x, 0.0, playerMesh.position.z + 28);
-
-          playerChaseFill.position.set(playerMesh.position.x, 2.5, playerMesh.position.z - 4.2);
-
+          const speedNorm = THREE.MathUtils.clamp(playerCurrentKmh / 85, 0, 1.35);
           const boostRatio = THREE.MathUtils.clamp((playerTargetKmh - 26) / 55, 0, 1);
-          const speedPullback = THREE.MathUtils.clamp((playerCurrentKmh - 14) / 78, 0, 1);
-          const targetCamX = playerMesh.position.x * 0.5;
-          const targetCamZ = playerMesh.position.z - (7.35 + speedPullback * 1.35 + boostRatio * 0.45);
-          const targetCamY = 3.85 - speedPullback * 0.22;
+          const speedPullback = THREE.MathUtils.clamp((playerCurrentKmh - 10) / 80, 0, 1);
 
-          const speedFOV = 60 + Math.min(Math.max(playerCurrentKmh - 10, 0) * 0.26, 26);
+          const targetCamX = playerMesh.position.x * 0.84;
+          const targetCamZ = playerMesh.position.z - (4.65 + speedPullback * 0.72 + boostRatio * 0.28);
+          const targetCamY = 1.84 - speedPullback * 0.1;
+
+          // Subtle FOV widen as speed climbs for sense of acceleration
+          const speedFOV = 54 + THREE.MathUtils.clamp((playerCurrentKmh - 6) * 0.17, 0, 16);
           camera.fov = THREE.MathUtils.lerp(camera.fov, speedFOV, delta * 4.5);
           camera.updateProjectionMatrix();
 
-          const shakeMag = playerCurrentKmh > 38 ? 0.032 * Math.min(playerCurrentKmh / 80, 1.4) : 0;
-          const shakeX = (Math.random() - 0.5) * shakeMag;
-          const shakeY = (Math.random() - 0.5) * shakeMag;
+          // Continuous subtle road-texture bob & suspension sway
+          const bobY =
+            (Math.sin(tSec * 14.5) * 0.015 + Math.sin(tSec * 29.0) * 0.006) *
+            (0.18 + speedNorm);
+          const swayX = Math.sin(tSec * 2.4) * 0.028 * (0.2 + speedNorm);
 
-          camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX + shakeX, delta * 6);
-          camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY + shakeY, delta * 6);
-          camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, delta * 10);
+          camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX + swayX, delta * 7.5);
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY + bobY, delta * 8.0);
+          camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, delta * 11);
 
-          // Lower look target slightly so player car sits comfortably above the bottom HUD console!
           camera.lookAt(
-            playerMesh.position.x * 0.35,
-            playerMesh.position.y + 0.15,
+            playerMesh.position.x * 0.62,
+            playerMesh.position.y + 0.42,
             playerMesh.position.z + 11.5,
           );
+          camera.rotateZ(Math.sin(tSec * 2.4) * 0.0055 * (0.15 + speedNorm));
 
-          const streakIntensity = THREE.MathUtils.clamp((playerCurrentKmh - 16) / 50, 0, 1);
-          streakMat.opacity = isRaceActiveRef.current ? streakIntensity * (0.34 + boostRatio * 0.45) : 0;
+          // Roadside motion-blur speed streaks
+          const streakIntensity = THREE.MathUtils.clamp((playerCurrentKmh - 14) / 52, 0, 1);
+          streakMat.opacity = isRaceActiveRef.current ? streakIntensity * (0.36 + boostRatio * 0.42) : 0;
           const sAttr = streakGeo.attributes.position as THREE.BufferAttribute;
           const sArr = sAttr.array as Float32Array;
-          const streakLen = 1.3 + streakIntensity * 5.6;
+          const streakLen = 1.1 + streakIntensity * 6.4;
           const worldPlayerSpeed = playerCurrentKmh * KMH_TO_WORLD_UNITS;
           for (let i = 0; i < streakCount; i++) {
-            streakSeeds[i * 3 + 2] -= (14 + worldPlayerSpeed * 1.4) * delta;
-            if (streakSeeds[i * 3 + 2] < -12) {
-              streakSeeds[i * 3 + 2] = 38 + Math.random() * 14;
-              streakSeeds[i * 3] = (Math.random() - 0.5) * 24;
-              streakSeeds[i * 3 + 1] = 0.6 + Math.random() * 5.0;
+            streakSeeds[i * 3 + 2] -= (14 + worldPlayerSpeed * 1.45) * delta;
+            if (streakSeeds[i * 3 + 2] < -10) {
+              const side = i % 2 === 0 ? -1 : 1;
+              streakSeeds[i * 3 + 2] = 36 + Math.random() * 14;
+              streakSeeds[i * 3] = side * (8.4 + Math.random() * 6.8);
+              streakSeeds[i * 3 + 1] = 0.22 + Math.random() * 2.4;
             }
-            const sx = streakSeeds[i * 3] + playerMesh.position.x * 0.4;
+            const sx = streakSeeds[i * 3];
             const sy = streakSeeds[i * 3 + 1];
             const sz = playerMesh.position.z + streakSeeds[i * 3 + 2];
             sArr[i * 6] = sx;
@@ -948,7 +1160,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const el = labelRefs.current.get(racer.id);
         const mesh = carGroupMap.get(racer.id);
         if (!el || !mesh) return;
-        projVec.set(mesh.position.x, mesh.position.y + 1.95, mesh.position.z);
+        projVec.set(mesh.position.x, mesh.position.y + 1.56, mesh.position.z);
         projVec.project(camera);
 
         const inFront = projVec.z < 1 && projVec.z > -1;
@@ -968,11 +1180,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         onUpdateRacersRef.current(currentRacers.map((r) => ({ ...r })));
       }
 
-      if (composer) {
-        composer.render();
-      } else {
-        renderer.render(scene, camera);
-      }
+      renderer.render(scene, camera);
     };
 
     animationFrameId = requestAnimationFrame(animate);
@@ -984,7 +1192,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      if (composer) composer.setSize(w, h);
     };
 
     const resizeObserver = new ResizeObserver(handleResize);
@@ -992,15 +1199,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animationFrameId);
       resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
-      if (composer) composer.dispose();
       disposables.forEach((d) => d.dispose());
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
-          m.geometry?.dispose();
+          if (!m.userData.sharedCachedGeometry) {
+            m.geometry?.dispose();
+          }
           if (Array.isArray(m.material)) {
             m.material.forEach((mat) => mat.dispose());
           } else {

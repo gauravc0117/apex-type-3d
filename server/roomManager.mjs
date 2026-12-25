@@ -18,6 +18,7 @@ export const ALLOWED_VEHICLE_IDS = new Set([
   'dune_crusher',
   'cyber_phantom',
   'viper_formula',
+  'mercedes_gls_580',
 ]);
 
 export const ALLOWED_AVATAR_PATHS = new Set([

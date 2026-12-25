@@ -21,9 +21,11 @@ interface RaceScreenProps {
 const TRACK_LENGTH = 500;
 const INITIAL_AI_NAMES = ['Rex', 'Vega', 'Bolt', 'Nova'];
 const INITIAL_AI_LANES = [0, 1, 3, 4]; // Player takes center lane 2 for dramatic chase framing!
+const PLAYER_RACE_COLOR = '#FF4D3D'; // Established primary red-orange paint
+const AI_RACE_PALETTE = ['#94A3B8', '#525C6E', '#8B1E24', '#222733']; // Silver, dark grey, deep red, charcoal
 
 function pickDistinctAIVehicles(excludeVehicleId: string): Vehicle[] {
-  const pool = VEHICLES.filter((v) => v.id !== excludeVehicleId);
+  const pool = VEHICLES.filter((v) => v.id !== excludeVehicleId && !v.modelUrl);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -42,7 +44,7 @@ function buildInitialRacers(profile: PlayerProfile, playerVehicle: Vehicle): Rac
       isPlayer: true,
       lane: 2,
       vehicleId: playerVehicle.id,
-      color: playerVehicle.primaryColor,
+      color: PLAYER_RACE_COLOR,
       distance: 0,
       speed: 0,
       targetSpeed: 0,
@@ -60,7 +62,7 @@ function buildInitialRacers(profile: PlayerProfile, playerVehicle: Vehicle): Rac
         isPlayer: false,
         lane: INITIAL_AI_LANES[idx],
         vehicleId: aiCar.id,
-        color: aiCar.primaryColor,
+        color: AI_RACE_PALETTE[idx % AI_RACE_PALETTE.length],
         distance: 0,
         speed: 0,
         targetSpeed: 0,

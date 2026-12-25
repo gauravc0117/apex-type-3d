@@ -181,4 +181,23 @@ export const VEHICLES: Vehicle[] = [
       description: 'Unlocked',
     },
   },
+  {
+    id: 'mercedes_gls_580',
+    name: 'Mercedes GLS 580',
+    category: 'Luxury SUV',
+    description: 'Custom 3D Blender-modeled full-size luxury twin-turbo V8 SUV with commanding road presence.',
+    bodyStyle: 'suv',
+    modelUrl: '/models/mercedes-gls-580.fbx',
+    primaryColor: '#E2E8F0',
+    secondaryColor: '#F5B942',
+    topSpeed: 124,
+    acceleration: 118,
+    handling: 108,
+    boostMultiplier: 1.18,
+    unlockCondition: {
+      type: 'default',
+      value: 0,
+      description: 'Unlocked',
+    },
+  },
 ];
