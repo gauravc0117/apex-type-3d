@@ -1571,3 +1571,81 @@ export function createSunGlowSpriteTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Crisp motorsport distance-marker sign board texture (charcoal + gold/red stripe accents).
+ */
+export function createDistanceMarkerTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#181c24';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#f5b942';
+  ctx.fillRect(0, 0, w, 8);
+  ctx.fillStyle = '#e04234';
+  ctx.fillRect(0, h - 8, w, 8);
+
+  ctx.fillStyle = '#e2e8f0';
+  [24, 54, 84].forEach((x) => {
+    ctx.fillRect(x, 18, 16, 28);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Soft atmospheric overcast cloud clusters for moody endurance daylight skies.
+ */
+export function createMoodyCloudsGroup(
+  count: number,
+  xSpread: number,
+  zMin: number,
+  zMax: number,
+  yMin: number,
+  yMax: number,
+): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group();
+  const sphereGeo = new THREE.SphereGeometry(1, 10, 8);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0x62748c,
+    emissive: new THREE.Color(0x1f2a38),
+    roughness: 0.98,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+
+  for (let i = 0; i < count; i++) {
+    const cluster = new THREE.Group();
+    const puffs = 3 + (i % 3);
+    for (let p = 0; p < puffs; p++) {
+      const puff = new THREE.Mesh(sphereGeo, cloudMat);
+      const scale = (3.4 + ((i + p) % 3) * 1.3) * (p === 0 ? 1.3 : 0.92);
+      puff.scale.set(scale * 1.8, scale * 0.52, scale * 1.2);
+      puff.position.set((p - puffs / 2) * 3.8, (p % 2) * 0.65, ((p * 7) % 3) * 1.4);
+      cluster.add(puff);
+    }
+    const cx = ((i * 79) % (xSpread * 2)) - xSpread;
+    const cz = zMin + (i / Math.max(count, 1)) * (zMax - zMin);
+    const cy = yMin + ((i * 23) % Math.max(yMax - yMin, 1));
+    cluster.position.set(cx, cy, cz);
+    group.add(cluster);
+  }
+
+  return {
+    group,
+    dispose: () => {
+      sphereGeo.dispose();
+      cloudMat.dispose();
+    },
+  };
+}

@@ -13,10 +13,12 @@ import {
   createDayCloudsGroup,
   createDayEnvTexture,
   createDaySkyDome,
+  createDistanceMarkerTexture,
   createGlowSpriteTexture,
   createGrandstandTexture,
   createGrassTexture,
   createGravelTexture,
+  createMoodyCloudsGroup,
   createMoodyDaylightEnvTexture,
   createMoodyDaylightSkyDome,
   createRaceAsphaltTexture,
@@ -218,23 +220,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 1000);
     camera.position.set(0, 1.84, -4.65);
 
-    // 3. Renderer with ACES Filmic Tone Mapping & Soft Shadows
+    // 3. Renderer with ACES Filmic Tone Mapping, Soft Shadows & Depth-Aware SSAO + Speed Composite
     const renderer = new THREE.WebGLRenderer({
       antialias: graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
     const useSpeedPostPass = graphicsQuality !== 'low';
     const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.35);
+    const enableSSAO = graphicsQuality !== 'low';
+
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
+    // Tone mapping & sRGB output happen once inside postMat when useSpeedPostPass is active
     renderer.toneMapping = useSpeedPostPass ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isDay ? 1.02 : 1.08;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMappingExposure = isDay ? 1.0 : 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
-    // 4. Baked Static Environment Map + Optional Lightweight Single-Pass Speed Blur Post-Pass
+    const ssaoData = enableSSAO ? createSSAO(width, height, dpr) : null;
+
+    // 4. Baked Static Environment Map + Depth-Aware SSAO & Filmic Speed Blur Composite
     const envTex = isDay ? createDayEnvTexture(renderer) : createMoodyDaylightEnvTexture(renderer);
     scene.environment = envTex;
 
@@ -245,20 +252,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     let postCam: THREE.OrthographicCamera | null = null;
     let postMat: THREE.ShaderMaterial | null = null;
     if (useSpeedPostPass) {
-      postTarget = new THREE.WebGLRenderTarget(
-        Math.floor(width * dpr),
-        Math.floor(height * dpr),
-        {
-          type: THREE.HalfFloatType,
-          samples: graphicsQuality === 'high' ? 4 : 0,
-        },
-      );
+      const rtW = Math.max(1, Math.floor(width * dpr));
+      const rtH = Math.max(1, Math.floor(height * dpr));
+      const sceneDepthTex = new THREE.DepthTexture(rtW, rtH, THREE.UnsignedIntType);
+      sceneDepthTex.format = THREE.DepthFormat;
+      sceneDepthTex.minFilter = THREE.NearestFilter;
+      sceneDepthTex.magFilter = THREE.NearestFilter;
+
+      postTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+        type: THREE.HalfFloatType,
+        depthBuffer: true,
+        depthTexture: sceneDepthTex,
+        samples: 0,
+      });
       postScene = new THREE.Scene();
       postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const postGeo = new THREE.PlaneGeometry(2, 2);
       postMat = new THREE.ShaderMaterial({
         uniforms: {
           uSceneTex: { value: postTarget.texture },
+          uSSAOTex: { value: ssaoData ? ssaoData.ssaoRenderTarget.texture : null },
+          uHasSSAO: { value: ssaoData ? 1.0 : 0.0 },
+          uTexelSize: { value: new THREE.Vector2(1 / rtW, 1 / rtH) },
           uExposure: { value: isDay ? 1.02 : 1.08 },
           uSpeedBlur: { value: 0.0 },
         },
@@ -271,6 +286,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         `,
         fragmentShader: `
           uniform sampler2D uSceneTex;
+          uniform sampler2D uSSAOTex;
+          uniform float uHasSSAO;
+          uniform vec2 uTexelSize;
           uniform float uExposure;
           uniform float uSpeedBlur;
           varying vec2 vUv;
@@ -284,6 +302,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
           }
 
+          float luma(vec3 c) {
+            return dot(c, vec3(0.299, 0.587, 0.114));
+          }
+
           void main() {
             vec2 toEdge = vUv - 0.5;
             float dist = length(toEdge);
@@ -291,6 +313,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             float blurAmt = uSpeedBlur * edgeMask;
 
             vec3 col = texture2D(uSceneTex, vUv).rgb;
+
+            // Fast edge-aware anti-aliasing across high-contrast edges
+            vec3 nCol = texture2D(uSceneTex, clamp(vUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+            vec3 sCol = texture2D(uSceneTex, clamp(vUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+            vec3 eCol = texture2D(uSceneTex, clamp(vUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+            vec3 wCol = texture2D(uSceneTex, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+            float lCenter = luma(col);
+            float lMin = min(lCenter, min(min(luma(nCol), luma(sCol)), min(luma(eCol), luma(wCol))));
+            float lMax = max(lCenter, max(max(luma(nCol), luma(sCol)), max(luma(eCol), luma(wCol))));
+            float edgeContrast = lMax - lMin;
+            if (edgeContrast > 0.08) {
+              vec3 avgNeighbors = (nCol + sCol + eCol + wCol) * 0.25;
+              col = mix(col, avgNeighbors, clamp((edgeContrast - 0.08) * 1.1, 0.0, 0.42));
+            }
+
             if (blurAmt > 0.0005) {
               vec2 stepUv = toEdge * blurAmt;
               float chroma = edgeMask * (uSpeedBlur / 0.022) * 0.0022;
@@ -305,12 +342,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               }
             }
 
+            // Smooth 4-tap bilateral-friendly SSAO composite
+            if (uHasSSAO > 0.5) {
+              vec2 aoStep = uTexelSize * 1.5;
+              float ao = (
+                texture2D(uSSAOTex, vUv).r +
+                texture2D(uSSAOTex, clamp(vUv + vec2(aoStep.x, 0.0), 0.001, 0.999)).r +
+                texture2D(uSSAOTex, clamp(vUv - vec2(aoStep.x, 0.0), 0.001, 0.999)).r +
+                texture2D(uSSAOTex, clamp(vUv + vec2(0.0, aoStep.y), 0.001, 0.999)).r +
+                texture2D(uSSAOTex, clamp(vUv - vec2(0.0, aoStep.y), 0.001, 0.999)).r
+              ) * 0.2;
+              col *= mix(1.0, ao, 0.62);
+            }
+
             col *= uExposure;
             col = acesFilmic(col);
-            // Subtle filmic micro-contrast & vignette
             col = mix(col, col * col * (3.0 - 2.0 * col), 0.12);
             col *= 1.0 - smoothstep(0.46, 0.94, dist) * 0.18;
-            // Linear to sRGB
             col = pow(col, vec3(1.0 / 2.2));
             gl_FragColor = vec4(col, 1.0);
           }
@@ -319,7 +367,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         depthWrite: false,
       });
       postScene.add(new THREE.Mesh(postGeo, postMat));
-      disposables.push(postTarget, postGeo, postMat);
+      disposables.push(sceneDepthTex, postTarget, postGeo, postMat);
     }
 
     // 5. Sky Dome + Warm Solar Corona Halo
@@ -342,15 +390,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(sunSprite);
     disposables.push(sunGlowTex, sunSpriteMat);
 
-    if (isDay) {
-      const cloudCount =
-        graphicsQuality === 'low'
-          ? Math.min(20, Math.max(10, Math.round(trackLength / 200)))
-          : Math.min(40, Math.max(18, Math.round(trackLength / 100)));
-      const clouds = createDayCloudsGroup(cloudCount, 140, -30, trackLength + 200, 48, 92);
-      scene.add(clouds.group);
-      disposables.push(clouds);
-    }
+    const cloudCount =
+      graphicsQuality === 'low'
+        ? Math.min(20, Math.max(10, Math.round(trackLength / 200)))
+        : Math.min(40, Math.max(18, Math.round(trackLength / 100)));
+    const clouds = isDay
+      ? createDayCloudsGroup(cloudCount, 140, -30, trackLength + 200, 48, 92)
+      : createMoodyCloudsGroup(cloudCount, 160, -30, trackLength + 220, 56, 98);
+    scene.add(clouds.group);
+    disposables.push(clouds);
 
     // 6. Lighting: Sky/Ground Hemisphere + Tight Razor-Sharp Directional Sun Shadows + Cool Rim Fill
     const hemi = new THREE.HemisphereLight(
@@ -817,10 +865,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       signZSteps.push(mz);
     }
     if (signZSteps.length > 0) {
+      const signTex = createDistanceMarkerTexture();
       const signPostGeo = new THREE.BoxGeometry(0.14, 1.9, 0.14);
-      const signFaceGeo = new THREE.BoxGeometry(0.16, 0.75, 1.15);
+      const signFaceGeo = new THREE.BoxGeometry(0.16, 0.75, 1.25);
       const signPostMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, metalness: 0.7, roughness: 0.4 });
-      const signFaceMat = new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.45, metalness: 0.2 });
+      const signFaceMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.42, metalness: 0.18 });
 
       const sPostInst = new THREE.InstancedMesh(signPostGeo, signPostMat, signZSteps.length * 2);
       const sFaceInst = new THREE.InstancedMesh(signFaceGeo, signFaceMat, signZSteps.length * 2);
@@ -841,7 +890,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       });
       scene.add(sPostInst);
       scene.add(sFaceInst);
-      disposables.push(signPostGeo, signFaceGeo, signPostMat, signFaceMat);
+      disposables.push(signTex, signPostGeo, signFaceGeo, signPostMat, signFaceMat);
     }
 
     const towerInterval = graphicsQuality === 'low' ? 110 : 72;
@@ -1499,8 +1548,25 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       if (postTarget && postScene && postCam && postMat) {
         const speedNormBlur = THREE.MathUtils.clamp((playerCurrentKmh - 26) / 68, 0, 1);
         postMat.uniforms.uSpeedBlur.value = isRaceActiveRef.current ? speedNormBlur * 0.022 : 0;
+
+        // 1. Render scene color + hardware depth into postTarget
         renderer.setRenderTarget(postTarget);
         renderer.render(scene, camera);
+
+        // 2. Compute half-resolution depth-aware SSAO contact occlusion
+        if (ssaoData && postTarget.depthTexture) {
+          ssaoData.ssaoMaterial.uniforms.uDepth.value = postTarget.depthTexture;
+          ssaoData.ssaoMaterial.uniforms.uNear.value = camera.near;
+          ssaoData.ssaoMaterial.uniforms.uFar.value = camera.far;
+          renderer.setRenderTarget(ssaoData.ssaoRenderTarget);
+          renderer.render(ssaoData.ssaoScene, ssaoData.ssaoCamera);
+          postMat.uniforms.uSSAOTex.value = ssaoData.ssaoRenderTarget.texture;
+          postMat.uniforms.uHasSSAO.value = 1.0;
+        } else {
+          postMat.uniforms.uHasSSAO.value = 0.0;
+        }
+
+        // 3. Composite FXAA + SSAO + Peripheral Speed Blur + ACES Filmic directly to screen
         renderer.setRenderTarget(null);
         renderer.render(postScene, postCam);
       } else {
@@ -1518,7 +1584,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (postTarget) {
-        postTarget.setSize(Math.floor(w * dpr), Math.floor(h * dpr));
+        const rtW = Math.max(1, Math.floor(w * dpr));
+        const rtH = Math.max(1, Math.floor(h * dpr));
+        postTarget.setSize(rtW, rtH);
+        if (postMat) {
+          postMat.uniforms.uTexelSize.value.set(1 / rtW, 1 / rtH);
+        }
+      }
+      if (ssaoData) {
+        ssaoData.resize(w, h, dpr);
       }
     };
 
@@ -1532,6 +1606,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
       disposables.forEach((d) => d.dispose());
+      if (ssaoData) ssaoData.dispose();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
@@ -1583,3 +1658,123 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     </div>
   );
 };
+
+interface SSAOData {
+  ssaoRenderTarget: THREE.WebGLRenderTarget;
+  ssaoScene: THREE.Scene;
+  ssaoCamera: THREE.OrthographicCamera;
+  ssaoMaterial: THREE.ShaderMaterial;
+  resize: (width: number, height: number, dpr: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Half-resolution symmetric horizon-pair SSAO pass (8 rotated taps) for
+ * grounded contact occlusion under tires, wheel wells, barriers, and grandstands.
+ */
+function createSSAO(width: number, height: number, dpr: number): SSAOData {
+  const ssaoW = Math.max(1, Math.floor(width * dpr * 0.5));
+  const ssaoH = Math.max(1, Math.floor(height * dpr * 0.5));
+
+  const ssaoRenderTarget = new THREE.WebGLRenderTarget(ssaoW, ssaoH, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+
+  const ssaoMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uDepth: { value: null as THREE.Texture | null },
+      uResolution: { value: new THREE.Vector2(ssaoW, ssaoH) },
+      uNear: { value: 0.1 },
+      uFar: { value: 1000.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uDepth;
+      uniform vec2 uResolution;
+      uniform float uNear;
+      uniform float uFar;
+      varying vec2 vUv;
+
+      float getLinearDepth(vec2 uv) {
+        float raw = texture2D(uDepth, clamp(uv, 0.001, 0.999)).r;
+        return (uNear * uFar) / max(0.0001, uFar - raw * (uFar - uNear));
+      }
+
+      void main() {
+        float rawCenter = texture2D(uDepth, vUv).r;
+        if (rawCenter >= 0.9998) {
+          gl_FragColor = vec4(1.0);
+          return;
+        }
+
+        float centerZ = getLinearDepth(vUv);
+        // Limit SSAO computation to visible foreground circuit (< 140m)
+        if (centerZ > 140.0) {
+          gl_FragColor = vec4(1.0);
+          return;
+        }
+
+        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        float angle = noise * 6.2831853;
+        vec2 texel = 1.0 / uResolution;
+        float screenScale = clamp(12.0 / max(centerZ, 1.2), 1.5, 9.0);
+
+        float occlusion = 0.0;
+        for (int i = 0; i < 4; i++) {
+          float fi = float(i);
+          float a = angle + fi * 0.785398; // 45 deg increments (symmetric pairs cover 360 deg)
+          float r = (0.45 + fi * 0.25) * screenScale;
+          vec2 dir = vec2(cos(a), sin(a)) * texel * r;
+
+          float dPlus = getLinearDepth(vUv + dir);
+          float dMinus = getLinearDepth(vUv - dir);
+
+          // Average pair depth avoids false occlusion on flat sloped tarmac/hoods
+          float pairAvg = (dPlus + dMinus) * 0.5;
+          float diff = centerZ - pairAvg;
+          float rangeCheck = smoothstep(1.35, 0.04, abs(centerZ - dPlus)) *
+                             smoothstep(1.35, 0.04, abs(centerZ - dMinus));
+          occlusion += smoothstep(0.025, 0.35, diff) * rangeCheck;
+        }
+
+        float distFade = 1.0 - smoothstep(85.0, 140.0, centerZ);
+        float ssao = 1.0 - clamp((occlusion * 0.25) * 0.72 * distFade, 0.0, 0.62);
+        gl_FragColor = vec4(vec3(ssao), 1.0);
+      }
+    `,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  const ssaoScene = new THREE.Scene();
+  const ssaoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const ssaoGeo = new THREE.PlaneGeometry(2, 2);
+  ssaoScene.add(new THREE.Mesh(ssaoGeo, ssaoMaterial));
+
+  return {
+    ssaoRenderTarget,
+    ssaoScene,
+    ssaoCamera,
+    ssaoMaterial,
+    resize: (nextW: number, nextH: number, nextDpr: number) => {
+      const rw = Math.max(1, Math.floor(nextW * nextDpr * 0.5));
+      const rh = Math.max(1, Math.floor(nextH * nextDpr * 0.5));
+      ssaoRenderTarget.setSize(rw, rh);
+      ssaoMaterial.uniforms.uResolution.value.set(rw, rh);
+    },
+    dispose: () => {
+      ssaoRenderTarget.dispose();
+      ssaoGeo.dispose();
+      ssaoMaterial.dispose();
+    },
+  };
+}
