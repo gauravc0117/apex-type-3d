@@ -20,6 +20,7 @@ import {
   createMoodyDaylightSkyDome,
   createRaceAsphaltTexture,
   createRaceCurbTexture,
+  createSectorBridgeBannerTexture,
   createSunGlowSpriteTexture,
   createTrackBannerTexture,
 } from './studioAssets';
@@ -114,6 +115,50 @@ function addCircuitGantry(
   }
 }
 
+function addSectorBridge(
+  scene: THREE.Scene,
+  disposables: Array<{ dispose: () => void }>,
+  zPos: number,
+  bannerTex: THREE.Texture,
+  isDay: boolean,
+) {
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x334155 : 0x1e2532,
+    metalness: 0.78,
+    roughness: 0.34,
+  });
+  const bannerMat = new THREE.MeshStandardMaterial({
+    map: bannerTex,
+    roughness: 0.45,
+    metalness: 0.2,
+  });
+  const pillarGeo = new THREE.BoxGeometry(0.55, 6.4, 0.55);
+  [-11.8, 11.8].forEach((x) => {
+    const p = new THREE.Mesh(pillarGeo, steelMat);
+    p.position.set(x, 3.2, zPos);
+    p.castShadow = true;
+    scene.add(p);
+  });
+
+  const frameGeo = new THREE.BoxGeometry(24.2, 1.55, 0.75);
+  const frame = new THREE.Mesh(frameGeo, steelMat);
+  frame.position.set(0, 6.2, zPos);
+  frame.castShadow = true;
+  scene.add(frame);
+
+  const faceGeo = new THREE.PlaneGeometry(21.6, 1.28);
+  const frontFace = new THREE.Mesh(faceGeo, bannerMat);
+  frontFace.position.set(0, 6.2, zPos - 0.39);
+  frontFace.rotation.y = Math.PI;
+  scene.add(frontFace);
+
+  const backFace = new THREE.Mesh(faceGeo, bannerMat);
+  backFace.position.set(0, 6.2, zPos + 0.39);
+  scene.add(backFace);
+
+  disposables.push(steelMat, bannerMat, pillarGeo, frameGeo, faceGeo);
+}
+
 export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   raceId,
   playerVehicle,
@@ -205,12 +250,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const height = Math.max(container.clientHeight, 240);
     const isDay = themeMode === 'day';
 
-    // 1. Scene & Atmospheric Depth Fog (Moody Daylight Contrast vs Bright Day)
+    // 1. Scene & Horizon-Matched Atmospheric Depth Fog
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isDay ? 0x8ec5fc : 0x364966);
+    scene.background = new THREE.Color(isDay ? 0x8ec5fc : 0x5b6c82);
     scene.fog = new THREE.FogExp2(
-      isDay ? 0xc2dcf8 : 0x4b5c73,
-      graphicsQuality === 'low' ? 0.0028 : 0.0018,
+      isDay ? 0xc2dcf8 : 0x5b6c82,
+      graphicsQuality === 'low' ? 0.0022 : 0.0015,
     );
 
     // 2. Low, Close Third-Person Chase Camera
@@ -318,10 +363,25 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(terrain);
     disposables.push(grassTex, terrainGeo, terrainMat);
 
-    // Gravel runoff shoulders flanking both curbs
+    // Paved outer trackside tarmac aprons & gravel runoff shoulders flanking both curbs
+    const apronGeo = new THREE.PlaneGeometry(0.85, trackTotalLen);
+    apronGeo.rotateX(-Math.PI / 2);
+    const apronMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x333c4a : 0x212733,
+      roughness: 0.78,
+      metalness: 0.06,
+    });
+    [-10.05, 10.05].forEach((x) => {
+      const apron = new THREE.Mesh(apronGeo, apronMat);
+      apron.position.set(x, -0.006, trackCenterZ);
+      apron.receiveShadow = true;
+      scene.add(apron);
+    });
+    disposables.push(apronGeo, apronMat);
+
     const gravelTex = createGravelTexture(isDay);
     gravelTex.repeat.set(1, Math.max(28, Math.round(trackTotalLen / 8)));
-    const gravelGeo = new THREE.PlaneGeometry(1.85, trackTotalLen);
+    const gravelGeo = new THREE.PlaneGeometry(1.45, trackTotalLen);
     gravelGeo.rotateX(-Math.PI / 2);
     const gravelMat = new THREE.MeshStandardMaterial({
       map: gravelTex,
@@ -329,7 +389,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       metalness: 0.04,
       envMapIntensity: 0.25,
     });
-    [-10.45, 10.45].forEach((x) => {
+    [-11.05, 11.05].forEach((x) => {
       const gravel = new THREE.Mesh(gravelGeo, gravelMat);
       gravel.position.set(x, -0.015, trackCenterZ);
       gravel.receiveShadow = true;
@@ -417,11 +477,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       metalness: 0.78,
       envMapIntensity: 0.9,
     });
-    const baseWallGeo = new THREE.BoxGeometry(0.46, 0.42, trackTotalLen);
+    const baseWallGeo = new THREE.BoxGeometry(0.46, 0.44, trackTotalLen);
     const armcoGeo = new THREE.BoxGeometry(0.22, 0.34, trackTotalLen);
-    [-11.35, 11.35].forEach((x) => {
+    [-11.65, 11.65].forEach((x) => {
       const wall = new THREE.Mesh(baseWallGeo, concreteMat);
-      wall.position.set(x, 0.21, trackCenterZ);
+      wall.position.set(x, 0.22, trackCenterZ);
       wall.receiveShadow = true;
       wall.castShadow = true;
       scene.add(wall);
@@ -450,7 +510,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     let rIdx = 0;
     for (let i = 0; i < postSteps; i++) {
       const z = -25 + i * postSpacing;
-      [-11.18, 11.18].forEach((x) => {
+      [-11.48, 11.48].forEach((x) => {
         dummy.position.set(x, 0.39, z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
@@ -468,7 +528,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(reflInst);
     disposables.push(postGeo, reflectorGeo, reflectorMat);
 
-    // 8. Checkered Start & Finish Lines + Steel Circuit Gantries
+    // 8. Checkered Start & Finish Lines, Standing-Start Grid Boxes, Gantries & Sector Bridges
     const checkerTex = createCheckeredTexture(20, 3);
     const checkerGeo = new THREE.PlaneGeometry(17.8, 3.2);
     checkerGeo.rotateX(-Math.PI / 2);
@@ -485,8 +545,40 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(finishChecker);
     disposables.push(checkerTex, checkerGeo, checkerMat);
 
+    // Painted FIA standing-start grid U-brackets for all 5 lanes
+    const gridBarFrontGeo = new THREE.PlaneGeometry(2.15, 0.16);
+    gridBarFrontGeo.rotateX(-Math.PI / 2);
+    const gridBarSideGeo = new THREE.PlaneGeometry(0.14, 1.85);
+    gridBarSideGeo.rotateX(-Math.PI / 2);
+    const gridMarkMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0xf8fafc : 0xe2e8f0,
+      roughness: 0.6,
+    });
+    LANE_X.forEach((lx) => {
+      const front = new THREE.Mesh(gridBarFrontGeo, gridMarkMat);
+      front.position.set(lx, 0.014, 2.35);
+      front.receiveShadow = true;
+      scene.add(front);
+
+      [-1.0, 1.0].forEach((sx) => {
+        const side = new THREE.Mesh(gridBarSideGeo, gridMarkMat);
+        side.position.set(lx + sx, 0.014, 1.48);
+        side.receiveShadow = true;
+        scene.add(side);
+      });
+    });
+    disposables.push(gridBarFrontGeo, gridBarSideGeo, gridMarkMat);
+
     addCircuitGantry(scene, disposables, 2.5, 0xff4d3d, isDay, true);
     addCircuitGantry(scene, disposables, trackLength, 0xf5b942, isDay, false);
+
+    // Intermediate Overhead Circuit Sector Bridges
+    if (trackLength >= 320) {
+      const sectorBannerTex = createSectorBridgeBannerTexture();
+      addSectorBridge(scene, disposables, Math.round(trackLength * 0.33), sectorBannerTex, isDay);
+      addSectorBridge(scene, disposables, Math.round(trackLength * 0.66), sectorBannerTex, isDay);
+      disposables.push(sectorBannerTex);
+    }
 
     // 9. Instanced Roadside Environment (Trees, Grandstands, Track Banners, Distance Signs, Light Poles)
     // 9a. Repeating Low-Poly Trees (2-tier foliage + trunk, per-instance color variation)
@@ -547,6 +639,75 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(lowerCrownInst);
     scene.add(upperCrownInst);
     disposables.push(trunkGeo, trunkMat, lowerCrownGeo, upperCrownGeo, foliageMat);
+
+    // Mixed Broadleaf Deciduous Trees & Trackside Foliage Clumps (Instanced)
+    const leafCount = Math.floor(treeCount * 0.45);
+    if (leafCount > 0) {
+      const leafTrunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.0, 6);
+      const leafCrownGeo = new THREE.IcosahedronGeometry(1.72, 1);
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.88,
+        metalness: 0.02,
+      });
+      const leafTrunkInst = new THREE.InstancedMesh(leafTrunkGeo, trunkMat, leafCount);
+      const leafCrownInst = new THREE.InstancedMesh(leafCrownGeo, leafMat, leafCount);
+      const leafPalette = isDay
+        ? [new THREE.Color(0x2b6e35), new THREE.Color(0x3a7d3c), new THREE.Color(0x4b7f38)]
+        : [new THREE.Color(0x263f26), new THREE.Color(0x2e4a2b), new THREE.Color(0x384f2b)];
+
+      for (let i = 0; i < leafCount; i++) {
+        const zPos = -10 + (i / leafCount) * (trackLength + 100);
+        const isRight = i % 2 === 1;
+        const xPos = (isRight ? 1 : -1) * (15.2 + ((i * 13) % 18));
+        const sc = 0.85 + ((i * 7) % 5) * 0.14;
+        dummy.position.set(xPos, 1.0 * sc, zPos);
+        dummy.scale.set(sc, sc, sc);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.updateMatrix();
+        leafTrunkInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(xPos, 2.65 * sc, zPos);
+        dummy.scale.set(sc * 1.15, sc * 0.92, sc * 1.15);
+        dummy.updateMatrix();
+        leafCrownInst.setMatrixAt(i, dummy.matrix);
+        leafCrownInst.setColorAt(i, leafPalette[i % leafPalette.length]);
+      }
+      if (leafCrownInst.instanceColor) leafCrownInst.instanceColor.needsUpdate = true;
+      scene.add(leafTrunkInst);
+      scene.add(leafCrownInst);
+      disposables.push(leafTrunkGeo, leafCrownGeo, leafMat);
+    }
+
+    // Trackside Marshal Flag Stations & LED Warning Panels (Instanced)
+    const marshalZSteps: number[] = [];
+    for (let mz = 46; mz < trackLength; mz += 96) {
+      marshalZSteps.push(mz);
+    }
+    if (marshalZSteps.length > 0) {
+      const hutGeo = new THREE.BoxGeometry(1.1, 1.85, 1.1);
+      const hutMat = new THREE.MeshStandardMaterial({ color: 0x222936, roughness: 0.7, metalness: 0.25 });
+      const panelGeo = new THREE.BoxGeometry(0.14, 0.55, 0.72);
+      const panelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.74, 0.18) });
+
+      const hutInst = new THREE.InstancedMesh(hutGeo, hutMat, marshalZSteps.length);
+      const panelInst = new THREE.InstancedMesh(panelGeo, panelMat, marshalZSteps.length);
+      marshalZSteps.forEach((mz, idx) => {
+        const side = idx % 2 === 0 ? -1 : 1;
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.position.set(side * 12.6, 0.925, mz);
+        dummy.updateMatrix();
+        hutInst.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(side * 12.05, 1.75, mz);
+        dummy.updateMatrix();
+        panelInst.setMatrixAt(idx, dummy.matrix);
+      });
+      scene.add(hutInst);
+      scene.add(panelInst);
+      disposables.push(hutGeo, hutMat, panelGeo, panelMat);
+    }
 
     // 9b. Stepped 3D Architectural Grandstands + Start-Straight Pit-Lane Garage Complex
     const standZSteps: number[] = [];
@@ -679,7 +840,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       let bIdx = 0;
       let bpIdx = 0;
       bannerZSteps.forEach((bz) => {
-        [-12.25, 12.25].forEach((x) => {
+        [-12.55, 12.55].forEach((x) => {
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.position.set(x, 0.95, bz);
@@ -716,7 +877,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const sFaceInst = new THREE.InstancedMesh(signFaceGeo, signFaceMat, signZSteps.length * 2);
       let si = 0;
       signZSteps.forEach((mz) => {
-        [-10.9, 10.9].forEach((x) => {
+        [-11.2, 11.2].forEach((x) => {
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.position.set(x, 0.95, mz);
@@ -760,7 +921,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       let tIdx = 0;
       towerZSteps.forEach((z) => {
-        [-12.6, 12.6].forEach((x) => {
+        [-12.9, 12.9].forEach((x) => {
           const sign = x < 0 ? 1 : -1;
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
@@ -798,7 +959,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const darkTireCol = new THREE.Color(0x1f2430);
       let ti = 0;
       tireClusterZ.forEach((tz) => {
-        [-10.82, 10.82].forEach((x) => {
+        [-11.02, 11.02].forEach((x) => {
           [-0.95, 0, 0.95].forEach((dz, idx) => {
             dummy.position.set(x, 0.36, tz + dz);
             dummy.rotation.set(0, 0, 0);

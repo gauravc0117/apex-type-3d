@@ -602,45 +602,65 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
   };
 
   const addSwanNeckWing = (rearZ: number, height: number, width: number, pylonBaseY = 0.66) => {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(width, 0.052, 0.34), carbonMat);
-    blade.position.set(0, height, rearZ);
-    blade.rotation.x = 0.15;
-    blade.castShadow = true;
-    blade.receiveShadow = true;
-    group.add(blade);
+    // Primary main airfoil plane
+    const mainBlade = new THREE.Mesh(new THREE.BoxGeometry(width, 0.044, 0.28), carbonMat);
+    mainBlade.position.set(0, height - 0.01, rearZ + 0.02);
+    mainBlade.rotation.x = 0.12;
+    mainBlade.castShadow = true;
+    mainBlade.receiveShadow = true;
+    group.add(mainBlade);
 
-    const gurney = new THREE.Mesh(new THREE.BoxGeometry(width - 0.04, 0.024, 0.036), accentMat);
-    gurney.position.set(0, height + 0.04, rearZ - 0.15);
+    // Secondary upper slotted DRS flap element
+    const upperFlap = new THREE.Mesh(new THREE.BoxGeometry(width - 0.04, 0.032, 0.14), carbonMat);
+    upperFlap.position.set(0, height + 0.045, rearZ - 0.12);
+    upperFlap.rotation.x = 0.26;
+    upperFlap.castShadow = true;
+    group.add(upperFlap);
+
+    const gurney = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, 0.022, 0.032), accentMat);
+    gurney.position.set(0, height + 0.072, rearZ - 0.18);
     group.add(gurney);
 
+    // Contoured swept wing endplates
     [-width / 2, width / 2].forEach((x) => {
-      const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.24, 0.44), bodyMat);
-      endplate.position.set(x, height - 0.03, rearZ);
-      endplate.castShadow = true;
+      const endplate = extrudeProfile(
+        [
+          [rearZ - 0.22, height - 0.14],
+          [rearZ - 0.22, height + 0.1],
+          [rearZ + 0.22, height + 0.06],
+          [rearZ + 0.2, height - 0.12],
+        ],
+        0.034,
+        bodyMat,
+        0.008,
+      );
+      endplate.position.x = x;
       group.add(endplate);
 
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.036, 0.4), accentMat);
-      trim.position.set(x, height - 0.11, rearZ);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.032, 0.36), accentMat);
+      trim.position.set(x, height - 0.09, rearZ - 0.01);
       group.add(trim);
     });
 
-    // Top-mounted swan-neck pylons hanging the airfoil cleanly
-    [-width * 0.2, width * 0.2].forEach((x) => {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.044, height - pylonBaseY + 0.06, 0.15), carbonMat);
-      pylon.position.set(x, pylonBaseY + (height - pylonBaseY) * 0.52, rearZ + 0.1);
-      pylon.rotation.x = -0.22;
+    // Top-mounted swan-neck pylons curving cleanly over the airfoil leading edge
+    [-width * 0.21, width * 0.21].forEach((x) => {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.044, height - pylonBaseY + 0.08, 0.16), carbonMat);
+      pylon.position.set(x, pylonBaseY + (height - pylonBaseY) * 0.54, rearZ + 0.12);
+      pylon.rotation.x = -0.24;
       pylon.castShadow = true;
       group.add(pylon);
 
-      const swanHook = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.055, 0.22), carbonMat);
-      swanHook.position.set(x, height + 0.045, rearZ + 0.04);
+      const swanHook = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.052, 0.24), carbonMat);
+      swanHook.position.set(x, height + 0.052, rearZ + 0.04);
       group.add(swanHook);
     });
   };
 
   const addExhausts = (rearZ: number, xOffsets: number[], y = 0.27, radius = 0.055, angleY = 0) => {
-    const tipGeo = new THREE.CylinderGeometry(radius, radius * 1.12, 0.24, 14);
+    const tipGeo = new THREE.CylinderGeometry(radius, radius * 1.12, 0.24, 16);
     tipGeo.rotateX(Math.PI / 2);
+    const shroudGeo = new THREE.CylinderGeometry(radius * 1.24, radius * 1.28, 0.14, 16);
+    shroudGeo.rotateX(Math.PI / 2);
 
     const flameMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(1.0, 1.9, 3.0),
@@ -659,14 +679,19 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
     });
 
     xOffsets.forEach((x) => {
+      const shroud = new THREE.Mesh(shroudGeo, carbonMat);
+      shroud.position.set(x, y, rearZ + 0.04);
+      shroud.rotation.y = angleY;
+      group.add(shroud);
+
       const tip = new THREE.Mesh(tipGeo, rimMat);
       tip.position.set(x, y, rearZ);
       tip.rotation.y = angleY;
       group.add(tip);
 
-      const bore = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.75, 12), darkTrimMat);
+      const bore = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.78, 14), darkTrimMat);
       bore.rotation.y = Math.PI + angleY;
-      bore.position.set(x, y, rearZ - 0.12);
+      bore.position.set(x, y, rearZ - 0.122);
       group.add(bore);
 
       if (options.withNitroFlames !== false) {
@@ -961,6 +986,23 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
           bodyMat,
         );
         group.add(roofSpine);
+
+        // Sculpted C-pillar flying buttress sails framing side windows & rear haunches
+        [-spec.canopyHalfW * 0.74, spec.canopyHalfW * 0.74].forEach((x) => {
+          const cPillar = extrudeProfile(
+            [
+              [spec.roofRearZ - 0.75, spec.tailY + 0.02],
+              [spec.roofRearZ - 0.15, spec.roofPeakY - 0.05],
+              [spec.roofRearZ + 0.08, spec.roofPeakY - 0.04],
+              [spec.roofRearZ - 0.28, spec.tailY + 0.02],
+            ],
+            0.09,
+            bodyMat,
+            0.015,
+          );
+          cPillar.position.x = x;
+          group.add(cPillar);
+        });
       }
     }
 
@@ -1057,32 +1099,54 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
       });
     }
 
-    // 5. Carbon front splitter, side skirts, and multi-fin Venturi rear diffuser
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.042, 0.54), carbonMat);
+    // 5. Carbon front splitter + support tie-rods, hood NACA vent, side skirts & Venturi diffuser
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.042, 0.56), carbonMat);
     splitter.position.set(0, spec.sillY - 0.015, 2.08);
     splitter.castShadow = true;
     splitter.receiveShadow = true;
     group.add(splitter);
 
+    // Metallic front splitter tie-rods & recessed hood heat extractor vent
+    [-0.4, 0.4].forEach((x) => {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 8), rimMat);
+      rod.position.set(x, spec.sillY + 0.06, 2.24);
+      rod.rotation.x = 0.25;
+      group.add(rod);
+    });
+    const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.025, 0.3), darkTrimMat);
+    hoodVent.position.set(0, spec.hoodMidY + 0.008, 1.36);
+    hoodVent.rotation.x = 0.18;
+    group.add(hoodVent);
+
     [-0.95, 0.95].forEach((x) => {
-      const endFence = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.12, 0.36), accentMat);
-      endFence.position.set(x, spec.sillY + 0.04, 2.1);
+      const endFence = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.13, 0.38), accentMat);
+      endFence.position.set(x, spec.sillY + 0.045, 2.1);
       group.add(endFence);
 
-      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.042, 1.95), carbonMat);
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.042, 1.98), carbonMat);
       skirt.position.set(x, spec.sillY - 0.01, 0);
       skirt.receiveShadow = true;
       group.add(skirt);
+
+      // Rear quarter aero side-skirt flick winglet
+      const rearFlick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.13, 0.24), carbonMat);
+      rearFlick.position.set(x > 0 ? 1.0 : -1.0, spec.sillY + 0.05, -0.86);
+      group.add(rearFlick);
     });
 
-    const diffuserDeck = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.055, 0.36), carbonMat);
+    // Sculpted rear bumper valence & louvered cooling grille
+    const rearBumperTrim = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.14, 0.12), carbonMat);
+    rearBumperTrim.position.set(0, spec.sillY + 0.16, -2.18);
+    group.add(rearBumperTrim);
+
+    const diffuserDeck = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.055, 0.38), carbonMat);
     diffuserDeck.position.set(0, spec.sillY + 0.03, -2.14);
     diffuserDeck.rotation.x = -0.18;
     group.add(diffuserDeck);
 
-    for (let i = -2; i <= 2; i++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.15, 0.34), carbonMat);
-      fin.position.set(i * 0.28, spec.sillY + 0.05, -2.18);
+    for (let i = -3; i <= 3; i++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.16, 0.36), carbonMat);
+      fin.position.set(i * 0.24, spec.sillY + 0.05, -2.18);
       group.add(fin);
     }
 

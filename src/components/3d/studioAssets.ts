@@ -1625,6 +1625,60 @@ export function createDistanceMarkerTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Overhead circuit sector-bridge telemetry banner texture in charcoal + red-orange + gold.
+ */
+export function createSectorBridgeBannerTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#12161f';
+  ctx.fillRect(0, 0, w, h);
+
+  // Clean gold & red-orange top/bottom speed borders
+  ctx.fillStyle = '#ff4d3d';
+  ctx.fillRect(0, 0, w, 10);
+  ctx.fillStyle = '#f5b942';
+  ctx.fillRect(0, h - 8, w, 8);
+
+  // Bold geometric racing chevrons on left & right flanks
+  for (let i = 0; i < 4; i++) {
+    const lx = 26 + i * 24;
+    ctx.fillStyle = i % 2 === 0 ? '#ff4d3d' : '#f5b942';
+    ctx.beginPath();
+    ctx.moveTo(lx, 72);
+    ctx.lineTo(lx + 14, 24);
+    ctx.lineTo(lx + 26, 24);
+    ctx.lineTo(lx + 12, 72);
+    ctx.closePath();
+    ctx.fill();
+
+    const rx = w - 40 - i * 24;
+    ctx.beginPath();
+    ctx.moveTo(rx, 72);
+    ctx.lineTo(rx - 14, 24);
+    ctx.lineTo(rx - 26, 24);
+    ctx.lineTo(rx - 12, 72);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Center stylized sector bars
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(w / 2 - 72, 34, 144, 6);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(w / 2 - 52, 50, 104, 5);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
  * Soft atmospheric overcast cloud clusters for moody endurance daylight skies.
  */
 export function createMoodyCloudsGroup(
