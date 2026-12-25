@@ -387,7 +387,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 isDay ? 'text-sky-600 hover:text-slate-900' : 'text-[#38BDF8] hover:text-white'
               }`}
             >
-              All 10 Cars →
+              All {VEHICLES.length} Cars →
             </button>
           </div>
 

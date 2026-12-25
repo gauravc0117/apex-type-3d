@@ -1762,12 +1762,19 @@ export function updateCarDynamics(
   });
 
   const tailMat = carGroup.userData.taillightMat as THREE.MeshBasicMaterial | undefined;
-  if (tailMat) {
+  const tailMats = carGroup.userData.taillightMats as THREE.MeshBasicMaterial[] | undefined;
+  const applyTailBrightness = (mat: THREE.MeshBasicMaterial) => {
     if (isBraking) {
-      tailMat.color.setRGB(3.2, 0.25, 0.14);
+      mat.color.setRGB(2.2, 0.022, 0.012);
     } else {
-      tailMat.color.setRGB(1.45, 0.22, 0.12);
+      mat.color.setRGB(0.95, 0.014, 0.008);
     }
+  };
+  if (tailMat) {
+    applyTailBrightness(tailMat);
+  }
+  if (tailMats && tailMats.length > 0) {
+    tailMats.forEach(applyTailBrightness);
   }
 
   // Squat slightly back on hard acceleration, dip nose gently on braking, plus subtle engine rumble

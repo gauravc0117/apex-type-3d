@@ -25,7 +25,9 @@ const PLAYER_RACE_COLOR = '#FF4D3D'; // Established primary red-orange paint
 const AI_RACE_PALETTE = ['#94A3B8', '#525C6E', '#8B1E24', '#222733']; // Silver, dark grey, deep red, charcoal
 
 function pickDistinctAIVehicles(excludeVehicleId: string): Vehicle[] {
-  const pool = VEHICLES.filter((v) => v.id !== excludeVehicleId && !v.modelUrl);
+  const pool = VEHICLES.filter(
+    (v) => v.id !== excludeVehicleId && v.id !== 'mercedes_gls_580',
+  );
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];

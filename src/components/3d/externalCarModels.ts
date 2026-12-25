@@ -1,140 +1,582 @@
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 export interface ExternalModelOptions {
   primaryColor?: string;
   secondaryColor?: string;
   targetLength?: number;
+  withNitroFlames?: boolean;
+  isRaceCar?: boolean;
 }
 
+interface ModelProfile {
+  yawOffset?: number;
+  targetLength?: number;
+  preservePaintMap?: boolean;
+}
+
+const MODEL_PROFILES: Record<string, ModelProfile> = {
+  '/models/ferrari.glb': { yawOffset: Math.PI, targetLength: 4.65 },
+  '/models/bmw-m4.glb': { yawOffset: 0, targetLength: 4.7 },
+  '/models/mustang-shelby.glb': { yawOffset: 0, targetLength: 4.72 },
+  '/models/911-turbo-s.glb': { yawOffset: 0, targetLength: 4.6 },
+  '/models/car-concept.glb': { yawOffset: 0, targetLength: 4.68 },
+  '/models/streamliner.glb': { yawOffset: 0, targetLength: 4.86 },
+  '/models/endurance.glb': { yawOffset: 0, targetLength: 4.8 },
+  '/models/rally.glb': { yawOffset: 0, targetLength: 4.66 },
+  '/models/hypercar.glb': { yawOffset: 0, targetLength: 4.74 },
+  '/models/wedge.glb': { yawOffset: 0, targetLength: 4.55 },
+  '/models/mclaren.glb': { yawOffset: 0, targetLength: 5.1, preservePaintMap: true },
+  '/models/mercedes-gls-580.fbx': { yawOffset: 0, targetLength: 4.84 },
+};
+
 const cachedRawTemplates = new Map<string, Promise<THREE.Group>>();
+
+let sharedGltfLoader: GLTFLoader | null = null;
+function getGltfLoader(): GLTFLoader {
+  if (!sharedGltfLoader) {
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('/draco/gltf/');
+    sharedGltfLoader = new GLTFLoader();
+    sharedGltfLoader.setDRACOLoader(dracoLoader);
+    sharedGltfLoader.setMeshoptDecoder(MeshoptDecoder);
+  }
+  return sharedGltfLoader;
+}
+
+let sharedFbxLoader: FBXLoader | null = null;
+function getFbxLoader(): FBXLoader {
+  if (!sharedFbxLoader) {
+    sharedFbxLoader = new FBXLoader();
+  }
+  return sharedFbxLoader;
+}
+
+function isPaintSlot(matName: string): boolean {
+  const n = matName.toLowerCase();
+  if (n.includes('carbone') || n.includes('interior')) return false;
+  return (
+    n === 'paint' ||
+    n === 'body' ||
+    n === 'body_d' ||
+    n === 'body_color' ||
+    n === 'meshesbody151mtl' ||
+    n === 'mesheszx1mtl' ||
+    n === 'ext_paint_primary' ||
+    n.includes('polar_white') ||
+    n.includes('carpaint') ||
+    n.includes('body_paint') ||
+    n.includes('wedge_paint') ||
+    n.includes('paint_satingraphite') ||
+    n.includes('liquidgraphite') ||
+    n.startsWith('paint ')
+  );
+}
 
 function createUpgradedMaterial(
   srcMat: THREE.Material,
   primaryColor: THREE.Color,
   secondaryColor: THREE.Color,
+  profile: ModelProfile,
+  isRaceCar: boolean,
+  taillightMats: THREE.MeshBasicMaterial[],
 ): THREE.Material {
-  const name = (srcMat.name || '').toLowerCase();
+  const rawName = srcMat.name || '';
+  const name = rawName.toLowerCase();
+  const srcStd = srcMat as THREE.MeshStandardMaterial;
 
-  // Primary painted body shell
-  if (name.includes('polar_white') || name.includes('carpaint') || name.includes('body_paint')) {
+  // 1. Primary clearcoat metallic body paint
+  if (isPaintSlot(rawName)) {
+    const keepMap = profile.preservePaintMap && !isRaceCar && srcStd.map ? srcStd.map : null;
+    const baseColor = keepMap ? new THREE.Color(0xffffff) : primaryColor;
+    const isSatin = name.includes('satingraphite');
     return new THREE.MeshPhysicalMaterial({
-      color: primaryColor,
-      roughness: 0.18,
-      metalness: 0.62,
+      color: baseColor,
+      map: keepMap,
+      roughness: isSatin ? 0.22 : 0.16,
+      metalness: isSatin ? 0.52 : 0.6,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.38,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.4,
     });
   }
 
-  // Matte rubber tires
-  if (name.includes('tyre') || name.includes('tire') || name.includes('rubber')) {
+  // Secondary F1 stripes vs BMW M4 livery accent (keep BMW trunk sleek carbon/metallic accent)
+  if (name === 'mesheslivery1mtl') {
+    return new THREE.MeshPhysicalMaterial({
+      color: 0x1a1f2b,
+      roughness: 0.24,
+      metalness: 0.48,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.2,
+    });
+  }
+
+  if (name === 'ext_paint_secondary' || name === 'ext_paint_accent') {
+    const keepMap = profile.preservePaintMap && !isRaceCar && srcStd.map ? srcStd.map : null;
+    return new THREE.MeshPhysicalMaterial({
+      color: keepMap ? new THREE.Color(0xffffff) : secondaryColor,
+      map: keepMap,
+      roughness: 0.24,
+      metalness: 0.55,
+      clearcoat: 0.85,
+      envMapIntensity: 1.25,
+    });
+  }
+
+  // 2. Matte rubber tires
+  if (
+    name === 'tyre' ||
+    name === 'tires' ||
+    name === 'pneu' ||
+    name === 'ext_tyre' ||
+    name === 'meshesm8rim0011mtl' ||
+    name.includes('tyre') ||
+    name.includes('tire') ||
+    name.includes('rubber')
+  ) {
     return new THREE.MeshStandardMaterial({
-      color: 0x111318,
-      roughness: 0.93,
+      color: 0x11141a,
+      map: srcStd.map ?? null,
+      roughness: 0.92,
       metalness: 0.04,
       envMapIntensity: 0.22,
     });
   }
 
-  // Tinted cabin windows
-  if (name.includes('windowstint') || name.includes('windshield') || name.includes('glass_tint')) {
+  // 3. Tinted cabin windows & windshield glass
+  if (
+    name === 'glass' ||
+    name === 'vitre' ||
+    name === 'vitre_noir' ||
+    name === 'glass_darktint' ||
+    name === 'glass_gray' ||
+    name === 'mesheswindows1mtl' ||
+    name.includes('windowstint') ||
+    name.includes('windshield') ||
+    name.includes('glass_tint') ||
+    name.includes('streamliner_glass')
+  ) {
     return new THREE.MeshPhysicalMaterial({
-      color: 0x060a12,
-      roughness: 0.08,
-      metalness: 0.12,
+      color: 0x060b14,
+      roughness: 0.07,
+      metalness: 0.14,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      clearcoatRoughness: 0.04,
       transparent: true,
       opacity: 0.78,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.38,
     });
   }
 
-  // Clear headlamp / taillamp lens covers
-  if (name.includes('lights_glass') || name.includes('lens')) {
+  // 4. Taillights / Brakelight LEDs (linear-sRGB deep crimson to avoid ACES whiteout)
+  if (
+    name === 'taillight' ||
+    name === 'brakelight' ||
+    name === 'light_red' ||
+    name === 'taillight_glass' ||
+    name === 'meshesredlight1mtl' ||
+    name === 'feux_rouge' ||
+    name === 'feux_rouge_reflect' ||
+    name === 'feux_stop' ||
+    name === 'feux_texture' ||
+    name.includes('color_a07') ||
+    name.includes('color_a08')
+  ) {
+    const tailMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.95, 0.014, 0.008),
+    });
+    taillightMats.push(tailMat);
+    return tailMat;
+  }
+
+  // 5. Crisp Front Headlights / DRL strips
+  if (
+    name === 'headlight' ||
+    name === 'light_white' ||
+    name === 'projector_glass' ||
+    name === 'meshesled111mtl' ||
+    name === 'phare' ||
+    name === 'phare_op' ||
+    name === 'feux_blanc_reflect'
+  ) {
+    return new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.45, 1.5, 1.68),
+    });
+  }
+
+  // 6. Clear headlamp / taillamp outer lens covers (Meshesheadlight51Mtl covers both front & rear lamps on BMW M4)
+  if (
+    name === 'meshesheadlight51mtl' ||
+    name.includes('lights_glass') ||
+    name.includes('phare_glass') ||
+    name.includes('feux_glass') ||
+    name.includes('lens')
+  ) {
     return new THREE.MeshPhysicalMaterial({
-      color: 0xdbeafe,
+      color: name === 'meshesheadlight51mtl' ? 0x1e293b : 0xdbeafe,
       roughness: 0.08,
       metalness: 0.15,
-      clearcoat: 0.9,
+      clearcoat: 0.95,
       transparent: true,
-      opacity: 0.38,
-      envMapIntensity: 1.2,
+      opacity: name === 'meshesheadlight51mtl' ? 0.24 : 0.36,
+      envMapIntensity: 1.25,
     });
   }
 
-  // Red taillight / brake caliper accents
-  if (name.includes('color_a07') || name.includes('color_a08')) {
-    return new THREE.MeshStandardMaterial({
-      color: name.includes('a07') ? 0xb91c1c : 0x7f1d1d,
-      emissive: new THREE.Color(name.includes('a07') ? 0x450a0a : 0x260606),
-      roughness: 0.25,
-      metalness: 0.25,
-    });
-  }
-
-  // Metallic silver / chrome trim & alloy rims
+  // 7. Alloy wheel rims, brake discs & bright metallic trim
   if (
+    name === 'wheel_rim' ||
+    name === 'brake_disc' ||
+    name === 'disc' ||
+    name === 'disk' ||
+    name === 'rim1' ||
+    name === 'rim2' ||
+    name === 'jante' ||
+    name === 'jante_ecrou' ||
+    name === 'ext_rim' ||
+    name === 'meshesm8rim1mtl' ||
+    name === 'wheel_disc' ||
+    name === 'endurance_discdark' ||
+    name === 'metal_brushed' ||
+    name === 'metal_gray' ||
+    name === 'streamliner_brightring' ||
     name.includes('color_m01') ||
     name.includes('color_m02') ||
     name.includes('color_m03') ||
     name.includes('color_m04') ||
     name.includes('edge_color198198198') ||
-    name.includes('chrome') && !name.includes('black')
+    (name.includes('chrome') && !name.includes('black'))
   ) {
+    const darkDisc = name.includes('discdark') || name.includes('wheel_disc');
     return new THREE.MeshStandardMaterial({
-      color: name.includes('m04') ? 0x8b95a5 : 0xcbd5e1,
-      roughness: 0.22,
-      metalness: 0.88,
-      envMapIntensity: 1.2,
+      color: darkDisc ? 0x2f3747 : 0xd0d7e3,
+      roughness: 0.2,
+      metalness: 0.9,
+      envMapIntensity: 1.25,
     });
   }
 
-  // Subtle gold caliper / emblem accent slot if present
-  if (name.includes('caliper') || name.includes('accent')) {
+  // 8. Brake calipers & performance accents
+  if (name === 'caliper' || name === 'brake' || name === 'frein' || name === 'caliper1mtl' || name.includes('caliper')) {
     return new THREE.MeshStandardMaterial({
       color: secondaryColor,
-      roughness: 0.28,
+      roughness: 0.26,
       metalness: 0.65,
+      envMapIntensity: 1.0,
     });
   }
 
-  // Dark trim, grille, black window surround, interior, undercarriage & dark edge slots
+  // 9. Woven Carbon Fiber / Matte Trim / Undercarriage / Grilles
   if (
+    name === 'trim' ||
+    name === 'plastic' ||
+    name === 'carbon_dark' ||
+    name === 'carbon_fiber' ||
+    name === 'body_carbone' ||
+    name === 'ext_carbon' ||
+    name === 'trim_black' ||
+    name === 'meshespiggrill1mtl' ||
+    name === 'meshesblack161mtl' ||
+    name === 'meshespillars1mtl' ||
+    name === 'plastique_noir' ||
     name.includes('grille') ||
     name.includes('chromeblack') ||
     name.includes('interior') ||
     name.includes('undercarriage') ||
-    name.includes('color_m08') ||
-    name.includes('wire') ||
-    name.includes('edge_color000') ||
-    name.includes('edge_color151515') ||
-    name.includes('edge_color303030') ||
-    name.includes('edge_color555')
+    name.includes('intakeblack') ||
+    name.includes('endurance_void') ||
+    name.includes('color_m08')
   ) {
     return new THREE.MeshStandardMaterial({
-      color: 0x12161f,
-      roughness: 0.64,
-      metalness: 0.28,
-      envMapIntensity: 0.6,
+      color: 0x131720,
+      map: srcStd.map ?? null,
+      roughness: name.includes('carbon') ? 0.34 : 0.62,
+      metalness: name.includes('carbon') ? 0.35 : 0.25,
+      envMapIntensity: 0.72,
     });
   }
 
-  // Fallback preserving original material color with clean PBR shading
-  const baseColor =
-    (srcMat as THREE.MeshPhongMaterial).color?.clone() ?? new THREE.Color(0x94a3b8);
+  // Fallback preserving original textured/colored PBR appearance cleanly
+  if (srcStd.map) {
+    return new THREE.MeshStandardMaterial({
+      color: srcStd.color ? srcStd.color.clone() : new THREE.Color(0xffffff),
+      map: srcStd.map,
+      normalMap: srcStd.normalMap ?? null,
+      roughness: Math.min(0.75, Math.max(0.22, srcStd.roughness ?? 0.45)),
+      metalness: srcStd.metalness ?? 0.35,
+      envMapIntensity: 0.9,
+    });
+  }
+
+  const baseColor = srcStd.color?.clone() ?? new THREE.Color(0x94a3b8);
   return new THREE.MeshStandardMaterial({
     color: baseColor,
-    roughness: 0.48,
-    metalness: 0.4,
+    roughness: 0.46,
+    metalness: 0.38,
     envMapIntensity: 0.85,
   });
 }
 
-function normalizeAndCacheTemplate(raw: THREE.Group, targetLength: number): THREE.Group {
+function createSubGeometryFromTris(
+  srcGeo: THREE.BufferGeometry,
+  triIndices: number[],
+  worldMat: THREE.Matrix4,
+): THREE.BufferGeometry {
+  const posAttr = srcGeo.getAttribute('position');
+  const normAttr = srcGeo.getAttribute('normal');
+  const uvAttr = srcGeo.getAttribute('uv');
+  const index = srcGeo.getIndex();
+
+  const normalMat = new THREE.Matrix3().getNormalMatrix(worldMat);
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  const outPos = new Float32Array(triIndices.length * 9);
+  const outNorm = normAttr ? new Float32Array(triIndices.length * 9) : null;
+  const outUv = uvAttr ? new Float32Array(triIndices.length * 6) : null;
+
+  for (let i = 0; i < triIndices.length; i++) {
+    const tri = triIndices[i];
+    for (let k = 0; k < 3; k++) {
+      const vIdx = index ? index.getX(tri * 3 + k) : tri * 3 + k;
+      const dst = i * 3 + k;
+      v.fromBufferAttribute(posAttr, vIdx).applyMatrix4(worldMat);
+      outPos[dst * 3] = v.x;
+      outPos[dst * 3 + 1] = v.y;
+      outPos[dst * 3 + 2] = v.z;
+      if (outNorm && normAttr) {
+        n.fromBufferAttribute(normAttr, vIdx).applyMatrix3(normalMat).normalize();
+        outNorm[dst * 3] = n.x;
+        outNorm[dst * 3 + 1] = n.y;
+        outNorm[dst * 3 + 2] = n.z;
+      }
+      if (outUv && uvAttr) {
+        outUv[dst * 2] = uvAttr.getX(vIdx);
+        outUv[dst * 2 + 1] = uvAttr.getY(vIdx);
+      }
+    }
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  if (outNorm) out.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+  else out.computeVertexNormals();
+  if (outUv) out.setAttribute('uv', new THREE.BufferAttribute(outUv, 2));
+  return out;
+}
+
+/**
+ * Splits a combined 4-wheel mesh into independent quadrant pivot groups so every
+ * car wheel rotates smoothly on its axle inside the race loop.
+ */
+function setupWheelRotation(wrapper: THREE.Group): void {
+  wrapper.updateMatrixWorld(true);
+
+  const namedWheelNodes: THREE.Object3D[] = [];
+  const cornerGroups = new Map<string, THREE.Mesh[]>();
+
+  wrapper.traverse((obj) => {
+    const n = obj.name || '';
+    // Ferrari / Porsche / F1 named wheel root groups
+    if (
+      /^(wheel_fl|wheel_fr|wheel_rl|wheel_rr|wheel\.00\d_\d+|WHEEL_LF|WHEEL_RF|WHEEL_LR|WHEEL_RR)$/i.test(
+        n,
+      )
+    ) {
+      namedWheelNodes.push(obj);
+      return;
+    }
+
+    // Collect-cars corner prefixes (*_Wheel_FL_*, etc.)
+    const collectMatch = n.match(/_Wheel_(FL|FR|RL|RR)_/i);
+    if (collectMatch && (obj as THREE.Mesh).isMesh) {
+      const key = collectMatch[1].toUpperCase();
+      const arr = cornerGroups.get(key) ?? [];
+      arr.push(obj as THREE.Mesh);
+      cornerGroups.set(key, arr);
+    }
+  });
+
+  const pivotAtCenter = (obj: THREE.Object3D) => {
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    const centerWorld = new THREE.Vector3();
+    box.getCenter(centerWorld);
+
+    const centerLocal = wrapper.worldToLocal(centerWorld.clone());
+    const pivot = new THREE.Group();
+    pivot.name = 'wheel';
+    pivot.position.copy(centerLocal);
+    wrapper.add(pivot);
+    pivot.attach(obj);
+  };
+
+  if (namedWheelNodes.length > 0) {
+    namedWheelNodes.forEach(pivotAtCenter);
+    return;
+  }
+
+  if (cornerGroups.size > 0) {
+    cornerGroups.forEach((meshes) => {
+      const mergedBox = new THREE.Box3();
+      meshes.forEach((m) => mergedBox.expandByObject(m));
+      if (mergedBox.isEmpty()) return;
+
+      const centerWorld = new THREE.Vector3();
+      mergedBox.getCenter(centerWorld);
+      const pivot = new THREE.Group();
+      pivot.name = 'wheel';
+      pivot.position.copy(wrapper.worldToLocal(centerWorld));
+      wrapper.add(pivot);
+      meshes.forEach((m) => pivot.attach(m));
+    });
+    return;
+  }
+
+  // Fallback for merged or un-prefixed wheel meshes (BMW M4, Mustang, Concept, GLS 580)
+  const quadrantBuckets: Record<string, Array<{ geo: THREE.BufferGeometry; mat: THREE.Material }>> = {
+    FL: [],
+    FR: [],
+    RL: [],
+    RR: [],
+  };
+  const isolatedCornerGroups = new Map<string, THREE.Mesh[]>();
+  const meshesToRemove: THREE.Mesh[] = [];
+
+  wrapper.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    const mName = (mesh.name || '').toLowerCase();
+    if (mName.includes('steering') || mName.includes('caliper') || mName.includes('brake')) return;
+
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const hasWheelMat = mats.some((mat) => {
+      const mn = (mat?.name || '').toLowerCase();
+      return (
+        mn === 'pneu' ||
+        mn === 'jante' ||
+        mn === 'jante_ecrou' ||
+        mn === 'jante_logo' ||
+        mn === 'disk' ||
+        mn === 'tireside' ||
+        mn === 'tiretread' ||
+        mn === 'rim1' ||
+        mn === 'rim2' ||
+        mn === 'meshesm8rim1mtl' ||
+        mn === 'meshesm8rim0011mtl'
+      );
+    });
+    if (!hasWheelMat) return;
+
+    const box = new THREE.Box3().setFromObject(mesh);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    // Already an isolated single tire/rim mesh -> defer pivot grouping until traversal finishes
+    if (size.x < 0.7 && size.z < 1.1) {
+      const c = new THREE.Vector3();
+      box.getCenter(c);
+      const cLocal = wrapper.worldToLocal(c);
+      const cornerKey = `${cLocal.z >= 0 ? 'F' : 'R'}${cLocal.x >= 0 ? 'L' : 'R'}`;
+      const list = isolatedCornerGroups.get(cornerKey) ?? [];
+      list.push(mesh);
+      isolatedCornerGroups.set(cornerKey, list);
+      return;
+    }
+
+    // Spans multiple corners -> split triangles cleanly into FL / FR / RL / RR quadrants
+    if (!Array.isArray(mesh.material) && mesh.geometry) {
+      const posAttr = mesh.geometry.getAttribute('position');
+      if (!posAttr) return;
+      const index = mesh.geometry.getIndex();
+      const triCount = index ? Math.floor(index.count / 3) : Math.floor(posAttr.count / 3);
+      if (triCount <= 0) return;
+
+      const worldMat = mesh.matrixWorld;
+      const p0 = new THREE.Vector3();
+      const p1 = new THREE.Vector3();
+      const p2 = new THREE.Vector3();
+      const qLists: Record<string, number[]> = { FL: [], FR: [], RL: [], RR: [] };
+
+      for (let t = 0; t < triCount; t++) {
+        const i0 = index ? index.getX(t * 3) : t * 3;
+        const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+        p0.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMat);
+        p1.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMat);
+        p2.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMat);
+        const cx = (p0.x + p1.x + p2.x) / 3;
+        const cz = (p0.z + p1.z + p2.z) / 3;
+        const key = `${cz >= 0 ? 'F' : 'R'}${cx >= 0 ? 'L' : 'R'}`;
+        qLists[key].push(t);
+      }
+
+      Object.entries(qLists).forEach(([key, tris]) => {
+        if (tris.length === 0) return;
+        const subGeo = createSubGeometryFromTris(mesh.geometry, tris, worldMat);
+        quadrantBuckets[key].push({ geo: subGeo, mat: mesh.material as THREE.Material });
+      });
+      meshesToRemove.push(mesh);
+    }
+  });
+
+  meshesToRemove.forEach((m) => m.parent?.remove(m));
+
+  isolatedCornerGroups.forEach((meshes) => {
+    const mergedBox = new THREE.Box3();
+    meshes.forEach((m) => mergedBox.expandByObject(m));
+    if (mergedBox.isEmpty()) return;
+    const centerWorld = new THREE.Vector3();
+    mergedBox.getCenter(centerWorld);
+    const pivot = new THREE.Group();
+    pivot.name = 'wheel';
+    pivot.position.copy(wrapper.worldToLocal(centerWorld));
+    wrapper.add(pivot);
+    meshes.forEach((m) => pivot.attach(m));
+  });
+
+  Object.values(quadrantBuckets).forEach((entries) => {
+    if (entries.length === 0) return;
+    const cornerBox = new THREE.Box3();
+    entries.forEach((e) => {
+      e.geo.computeBoundingBox();
+      if (e.geo.boundingBox) cornerBox.union(e.geo.boundingBox);
+    });
+    const center = new THREE.Vector3();
+    cornerBox.getCenter(center);
+
+    const pivot = new THREE.Group();
+    pivot.name = 'wheel';
+    pivot.position.copy(center);
+    wrapper.add(pivot);
+
+    entries.forEach((e) => {
+      e.geo.translate(-center.x, -center.y, -center.z);
+      const part = new THREE.Mesh(e.geo, e.mat);
+      part.castShadow = true;
+      part.receiveShadow = true;
+      part.userData.sharedCachedGeometry = true;
+      pivot.add(part);
+    });
+  });
+}
+
+function normalizeAndCacheTemplate(
+  raw: THREE.Group,
+  modelUrl: string,
+  targetLength: number,
+): THREE.Group {
+  const profile = MODEL_PROFILES[modelUrl] ?? {};
+  if (profile.yawOffset) {
+    raw.rotation.y += profile.yawOffset;
+  }
+
   raw.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(raw);
   const size = new THREE.Vector3();
@@ -150,6 +592,8 @@ function normalizeAndCacheTemplate(raw: THREE.Group, targetLength: number): THRE
   raw.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
   wrapper.add(raw);
 
+  setupWheelRotation(wrapper);
+
   wrapper.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;
@@ -158,6 +602,11 @@ function normalizeAndCacheTemplate(raw: THREE.Group, targetLength: number): THRE
       mesh.userData.sharedCachedGeometry = true;
     }
   });
+
+  // Record final rear bumper Z for optional nitro exhaust flames
+  wrapper.updateMatrixWorld(true);
+  const finalBox = new THREE.Box3().setFromObject(wrapper);
+  wrapper.userData.rearBumperZ = finalBox.min.z;
 
   return wrapper;
 }
@@ -170,14 +619,12 @@ function fetchTemplate(modelUrl: string, targetLength: number): Promise<THREE.Gr
   const promise = (async () => {
     const lower = modelUrl.toLowerCase();
     if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
-      const loader = new GLTFLoader();
-      const gltf = await loader.loadAsync(modelUrl);
-      return normalizeAndCacheTemplate(gltf.scene, targetLength);
+      const gltf = await getGltfLoader().loadAsync(modelUrl);
+      return normalizeAndCacheTemplate(gltf.scene, modelUrl, targetLength);
     }
 
-    const loader = new FBXLoader();
-    const fbx = await loader.loadAsync(modelUrl);
-    return normalizeAndCacheTemplate(fbx, targetLength);
+    const fbx = await getFbxLoader().loadAsync(modelUrl);
+    return normalizeAndCacheTemplate(fbx, modelUrl, targetLength);
   })().catch((err) => {
     cachedRawTemplates.delete(key);
     throw err;
@@ -188,6 +635,17 @@ function fetchTemplate(modelUrl: string, targetLength: number): Promise<THREE.Gr
 }
 
 /**
+ * Warms the template cache for a model URL ahead of user selection.
+ */
+export function preloadExternalCarModel(modelUrl: string): void {
+  const profile = MODEL_PROFILES[modelUrl];
+  const targetLength = profile?.targetLength ?? 4.68;
+  fetchTemplate(modelUrl, targetLength).catch(() => {
+    // Ignore speculative preload failures
+  });
+}
+
+/**
  * Loads a cached external car model (FBX/GLB), clones its hierarchy with shared
  * geometry and fresh per-car PBR materials tinted to the requested palette.
  */
@@ -195,12 +653,14 @@ export async function loadExternalCarModel(
   modelUrl: string,
   options: ExternalModelOptions = {},
 ): Promise<THREE.Group> {
-  const targetLength = options.targetLength ?? 4.65;
+  const profile = MODEL_PROFILES[modelUrl] ?? {};
+  const targetLength = options.targetLength ?? profile.targetLength ?? 4.68;
   const template = await fetchTemplate(modelUrl, targetLength);
   const instance = template.clone(true);
 
-  const primaryColor = new THREE.Color(options.primaryColor || '#E2E8F0');
+  const primaryColor = new THREE.Color(options.primaryColor || '#FF4D3D');
   const secondaryColor = new THREE.Color(options.secondaryColor || '#F5B942');
+  const taillightMats: THREE.MeshBasicMaterial[] = [];
 
   instance.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
@@ -210,13 +670,50 @@ export async function loadExternalCarModel(
       mesh.receiveShadow = true;
       if (Array.isArray(mesh.material)) {
         mesh.material = mesh.material.map((m) =>
-          createUpgradedMaterial(m, primaryColor, secondaryColor),
+          createUpgradedMaterial(
+            m,
+            primaryColor,
+            secondaryColor,
+            profile,
+            Boolean(options.isRaceCar),
+            taillightMats,
+          ),
         );
       } else if (mesh.material) {
-        mesh.material = createUpgradedMaterial(mesh.material, primaryColor, secondaryColor);
+        mesh.material = createUpgradedMaterial(
+          mesh.material,
+          primaryColor,
+          secondaryColor,
+          profile,
+          Boolean(options.isRaceCar),
+          taillightMats,
+        );
       }
     }
   });
 
+  if (options.withNitroFlames) {
+    const rearZ = (template.userData.rearBumperZ as number | undefined) ?? -2.28;
+    const nitroFlames: THREE.Mesh[] = [];
+    const flameGeo = new THREE.ConeGeometry(0.085, 0.72, 10);
+    flameGeo.rotateX(-Math.PI / 2);
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.38, 0.92, 1.45),
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    [-0.24, 0.24].forEach((xPos) => {
+      const flame = new THREE.Mesh(flameGeo, flameMat);
+      flame.position.set(xPos, 0.28, rearZ - 0.14);
+      flame.visible = false;
+      instance.add(flame);
+      nitroFlames.push(flame);
+    });
+    instance.userData.nitroFlames = nitroFlames;
+  }
+
+  instance.userData.taillightMats = taillightMats;
   return instance;
 }

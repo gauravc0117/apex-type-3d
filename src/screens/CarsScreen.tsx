@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CarFront,
@@ -18,6 +18,7 @@ import type { GraphicsQuality, PlayerProfile, ThemeMode, Vehicle } from '../type
 import { VEHICLES } from '../data/vehicles';
 import { GarageShowroom } from '../components/3d/GarageShowroom';
 import { getCarThumbnailsMap } from '../components/3d/carThumbnails';
+import { preloadExternalCarModel } from '../components/3d/externalCarModels';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { audio } from '../utils/audio';
 
@@ -50,6 +51,15 @@ export const CarsScreen: React.FC<CarsScreenProps> = ({
   const isDay = themeMode === 'day';
 
   const thumbnails = useMemo(() => getCarThumbnailsMap(VEHICLES), []);
+
+  useEffect(() => {
+    const idx = VEHICLES.findIndex((v) => v.id === previewId);
+    if (idx < 0) return;
+    const prev = VEHICLES[(idx - 1 + VEHICLES.length) % VEHICLES.length];
+    const next = VEHICLES[(idx + 1) % VEHICLES.length];
+    if (prev?.modelUrl) preloadExternalCarModel(prev.modelUrl);
+    if (next?.modelUrl) preloadExternalCarModel(next.modelUrl);
+  }, [previewId]);
 
   const filteredVehicles = useMemo(
     () =>

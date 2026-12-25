@@ -37,7 +37,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
 };
 
 const MIME_TYPES = {
@@ -51,6 +51,7 @@ const MIME_TYPES = {
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
   '.fbx': 'application/octet-stream',
+  '.wasm': 'application/wasm',
 };
 
 const rooms = new Map();
@@ -211,7 +212,9 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath);
     const cacheControl =
-      decodedPath.startsWith('/assets/') || decodedPath.startsWith('/models/')
+      decodedPath.startsWith('/assets/') ||
+      decodedPath.startsWith('/models/') ||
+      decodedPath.startsWith('/draco/')
         ? 'public, max-age=31536000, immutable'
         : filePath === DIST_INDEX
         ? 'no-cache'

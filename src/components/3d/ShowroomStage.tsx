@@ -547,42 +547,47 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       disposables.push(bayMat, archGeo, barGeo, barMat, bayMistTex, bayMistGeo, bayMistMat);
     }
 
-    // 11. Hero Car Assembly + Contact AO Shadow
+    // 11. Hero Car Assembly (real GLB/FBX model; procedural mesh only as error fallback)
     let isDisposed = false;
     const carGroup = new THREE.Group();
-    let carMesh: THREE.Group = buildCarMesh(vehicle, {
-      primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
-      secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
-      withNitroFlames: false,
-      withNightGroundFX: false,
-    });
-    carMesh.rotation.y = variant === 'hero' ? -0.35 : 0.45;
-    carGroup.add(carMesh);
+    const fallbackYaw = variant === 'hero' ? -0.35 : 0.45;
+    let carMesh: THREE.Group | null = null;
+
+    const mountCarMesh = (mesh: THREE.Group) => {
+      mesh.rotation.y = fallbackYaw;
+      carMesh = mesh;
+      carGroup.add(mesh);
+    };
 
     if (vehicle.modelUrl) {
       loadExternalCarModel(vehicle.modelUrl, {
         primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
         secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
-        targetLength: 4.65,
       })
         .then((externalModel) => {
           if (isDisposed) return;
-          externalModel.rotation.y = carMesh.rotation.y;
-          carGroup.remove(carMesh);
-          carMesh.traverse((obj) => {
-            if ((obj as THREE.Mesh).isMesh) {
-              const m = obj as THREE.Mesh;
-              m.geometry?.dispose();
-              if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-              else m.material?.dispose();
-            }
-          });
-          carMesh = externalModel;
-          carGroup.add(externalModel);
+          mountCarMesh(externalModel);
         })
         .catch(() => {
-          // Keep procedural fallback if model fails to load
+          if (isDisposed || carMesh) return;
+          mountCarMesh(
+            buildCarMesh(vehicle, {
+              primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
+              secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
+              withNitroFlames: false,
+              withNightGroundFX: false,
+            }),
+          );
         });
+    } else {
+      mountCarMesh(
+        buildCarMesh(vehicle, {
+          primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
+          secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
+          withNitroFlames: false,
+          withNightGroundFX: false,
+        }),
+      );
     }
 
     const contactTex = createContactShadowTexture();
@@ -596,7 +601,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     });
     const contactShadow = new THREE.Mesh(contactGeo, contactMat);
     contactShadow.position.y = 0.013;
-    contactShadow.rotation.y = carMesh.rotation.y;
+    contactShadow.rotation.y = fallbackYaw;
     carGroup.add(contactShadow);
     disposables.push(contactTex, contactGeo, contactMat);
 
@@ -677,7 +682,9 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
         turntableGroup.rotation.y -= dt * 0.14;
       }
 
-      updateCarDynamics(carMesh, dt * (autoRotateRef.current ? 0.45 : 0), 0, t);
+      if (carMesh) {
+        updateCarDynamics(carMesh, dt * (autoRotateRef.current ? 0.45 : 0), 0, t);
+      }
 
       // Animate city traffic streaks across the night highway behind the overlook
       for (let i = 0; i < trafficStreaks.length; i++) {

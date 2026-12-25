@@ -259,8 +259,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     );
 
     // 2. Low, Close Third-Person Chase Camera
-    const camera = new THREE.PerspectiveCamera(54, width / height, 0.1, 1000);
-    camera.position.set(0, 1.84, -4.65);
+    const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 1000);
+    camera.position.set(0, 2.04, -5.45);
 
     // 3. Crisp Native Hardware MSAA Renderer + ACES Filmic Tone Mapping + Soft Shadows
     const renderer = new THREE.WebGLRenderer({
@@ -1007,9 +1007,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(ctrlRoof);
     disposables.push(towerMat, towerGlassMat, ctrlBaseGeo, ctrlPodGeo, ctrlRoofGeo, ctrlRoofMat);
 
-    // Distant Smooth Rolling Hills flanking the circuit & closing the far horizon
+    // Distant Smooth Rolling Hills flanking the circuit & closing the far horizon cleanly well outside barriers
     const ridgeCount = graphicsQuality === 'low' ? 24 : 44;
-    const ridgeGeo = new THREE.SphereGeometry(62, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const ridgeGeo = new THREE.SphereGeometry(26, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const ridgeMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.96,
@@ -1024,25 +1024,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const isHorizonCap = i >= ridgeCount - 6;
       if (isHorizonCap) {
         const idxCap = i - (ridgeCount - 6);
-        const hx = -210 + idxCap * 84;
-        const hz = trackLength + 195 + ((idxCap * 23) % 45);
-        const hScale = 1.0 + ((idxCap * 7) % 3) * 0.25;
-        dummy.position.set(hx, -4, hz);
-        dummy.scale.set(hScale * 1.45, hScale * 0.48, hScale * 0.9);
+        const hx = -200 + idxCap * 80;
+        const hz = trackLength + 170 + ((idxCap * 23) % 35);
+        const hScale = 1.0 + ((idxCap * 7) % 3) * 0.22;
+        dummy.position.set(hx, -2, hz);
+        dummy.scale.set(hScale * 1.6, hScale * 0.58, hScale * 0.95);
         dummy.rotation.set(0, idxCap * 0.5, 0);
       } else {
         const isRight = i % 2 === 0;
-        const rx = (isRight ? 1 : -1) * (125 + ((i * 29) % 55));
-        const rz = -40 + (i / (ridgeCount - 6)) * (trackLength + 200);
-        const rScale = 0.85 + ((i * 13) % 5) * 0.2;
-        dummy.position.set(rx, -4, rz);
-        dummy.scale.set(rScale * 1.1, rScale * 0.42, rScale * 1.75);
+        const rx = (isRight ? 1 : -1) * (108 + ((i * 29) % 48));
+        const rz = -40 + (i / (ridgeCount - 6)) * (trackLength + 180);
+        const rScale = 0.85 + ((i * 13) % 5) * 0.18;
+        dummy.position.set(rx, -2, rz);
+        dummy.scale.set(rScale * 1.05, rScale * 0.48, rScale * 1.85);
         dummy.rotation.set(0, i * 0.4, 0);
       }
       dummy.updateMatrix();
       ridgeInst.setMatrixAt(i, dummy.matrix);
       ridgeInst.setColorAt(i, ridgeCols[i % ridgeCols.length]);
     }
+    ridgeInst.instanceMatrix.needsUpdate = true;
     if (ridgeInst.instanceColor) ridgeInst.instanceColor.needsUpdate = true;
     scene.add(ridgeInst);
     disposables.push(ridgeGeo, ridgeMat);
@@ -1181,39 +1182,44 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (found) vehicleSpec = found;
       }
       const carRoot = new THREE.Group();
-      const carMesh = buildCarMesh(vehicleSpec, {
-        primaryColor: racer.color,
-        secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
-        withNitroFlames: true,
-        withNightGroundFX: false,
-        racePrototype: !vehicleSpec.modelUrl,
-      });
-      carRoot.add(carMesh);
-      carRoot.userData.nitroFlames = carMesh.userData.nitroFlames;
 
       if (vehicleSpec.modelUrl) {
         loadExternalCarModel(vehicleSpec.modelUrl, {
           primaryColor: racer.color,
           secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
-          targetLength: 4.65,
+          withNitroFlames: true,
+          isRaceCar: true,
         })
           .then((externalModel) => {
             if (isDisposed) return;
-            carRoot.remove(carMesh);
-            carRoot.userData.nitroFlames = undefined;
-            carMesh.traverse((obj) => {
-              if ((obj as THREE.Mesh).isMesh) {
-                const m = obj as THREE.Mesh;
-                m.geometry?.dispose();
-                if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-                else m.material?.dispose();
-              }
-            });
+            carRoot.userData.nitroFlames = externalModel.userData.nitroFlames;
+            carRoot.userData.taillightMats = externalModel.userData.taillightMats;
             carRoot.add(externalModel);
           })
           .catch(() => {
-            // Keep instant fallback mesh if load fails
+            if (isDisposed) return;
+            const fallbackMesh = buildCarMesh(vehicleSpec, {
+              primaryColor: racer.color,
+              secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
+              withNitroFlames: true,
+              withNightGroundFX: false,
+              racePrototype: true,
+            });
+            carRoot.userData.nitroFlames = fallbackMesh.userData.nitroFlames;
+            carRoot.userData.taillightMat = fallbackMesh.userData.taillightMat;
+            carRoot.add(fallbackMesh);
           });
+      } else {
+        const fallbackMesh = buildCarMesh(vehicleSpec, {
+          primaryColor: racer.color,
+          secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
+          withNitroFlames: true,
+          withNightGroundFX: false,
+          racePrototype: true,
+        });
+        carRoot.userData.nitroFlames = fallbackMesh.userData.nitroFlames;
+        carRoot.userData.taillightMat = fallbackMesh.userData.taillightMat;
+        carRoot.add(fallbackMesh);
       }
 
       const contactShadow = new THREE.Mesh(contactGeo, contactMat);
@@ -1466,11 +1472,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const speedPullback = THREE.MathUtils.clamp((playerCurrentKmh - 10) / 80, 0, 1);
 
           const targetCamX = playerMesh.position.x * 0.84;
-          const targetCamZ = playerMesh.position.z - (4.65 + speedPullback * 0.72 + boostRatio * 0.28);
-          const targetCamY = 1.84 - speedPullback * 0.1;
+          const targetCamZ = playerMesh.position.z - (5.45 + speedPullback * 0.72 + boostRatio * 0.28);
+          const targetCamY = 2.04 - speedPullback * 0.1;
 
           // Subtle FOV widen as speed climbs for sense of acceleration
-          const speedFOV = 54 + THREE.MathUtils.clamp((playerCurrentKmh - 6) * 0.17, 0, 16);
+          const speedFOV = 56 + THREE.MathUtils.clamp((playerCurrentKmh - 6) * 0.17, 0, 16);
           camera.fov = THREE.MathUtils.lerp(camera.fov, speedFOV, delta * 4.5);
           camera.updateProjectionMatrix();
 
@@ -1486,7 +1492,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
           camera.lookAt(
             playerMesh.position.x * 0.62,
-            playerMesh.position.y + 0.42,
+            playerMesh.position.y + 0.34,
             playerMesh.position.z + 11.5,
           );
           camera.rotateZ(Math.sin(tSec * 2.4) * 0.0055 * (0.15 + speedNorm));
