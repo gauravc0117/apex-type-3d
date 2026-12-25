@@ -5,7 +5,8 @@ import { VEHICLES } from '../../data/vehicles';
 import { buildCarMesh, updateCarDynamics } from './CarMesh';
 import { loadExternalCarModel } from './externalCarModels';
 import {
-  createAsphaltBumpTexture,
+  createAsphaltNormalTexture,
+  createAsphaltRoughnessTexture,
   createCheckeredTexture,
   createContactShadowTexture,
   createDayCloudsGroup,
@@ -195,21 +196,98 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       antialias: graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
+    const useSpeedPostPass = graphicsQuality !== 'low';
     const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.35);
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = useSpeedPostPass ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isDay ? 1.02 : 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // 4. Baked Static Environment Map for Realistic Sky/Sun Reflections on Car Paint
+    // 4. Baked Static Environment Map + Optional Lightweight Single-Pass Speed Blur Post-Pass
     const envTex = isDay ? createDayEnvTexture(renderer) : createMoodyDaylightEnvTexture(renderer);
     scene.environment = envTex;
 
     const disposables: Array<{ dispose: () => void }> = [envTex];
+
+    let postTarget: THREE.WebGLRenderTarget | null = null;
+    let postScene: THREE.Scene | null = null;
+    let postCam: THREE.OrthographicCamera | null = null;
+    let postMat: THREE.ShaderMaterial | null = null;
+    if (useSpeedPostPass) {
+      postTarget = new THREE.WebGLRenderTarget(
+        Math.floor(width * dpr),
+        Math.floor(height * dpr),
+        {
+          type: THREE.HalfFloatType,
+          samples: graphicsQuality === 'high' ? 4 : 0,
+        },
+      );
+      postScene = new THREE.Scene();
+      postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const postGeo = new THREE.PlaneGeometry(2, 2);
+      postMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uSceneTex: { value: postTarget.texture },
+          uExposure: { value: isDay ? 1.02 : 1.08 },
+          uSpeedBlur: { value: 0.0 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uSceneTex;
+          uniform float uExposure;
+          uniform float uSpeedBlur;
+          varying vec2 vUv;
+
+          vec3 acesFilmic(vec3 x) {
+            float a = 2.51;
+            float b = 0.03;
+            float c = 2.43;
+            float d = 0.59;
+            float e = 0.14;
+            return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+          }
+
+          void main() {
+            vec2 toEdge = vUv - 0.5;
+            float dist = length(toEdge);
+            float edgeMask = smoothstep(0.30, 0.72, dist);
+            float blurAmt = uSpeedBlur * edgeMask;
+
+            vec3 col = texture2D(uSceneTex, vUv).rgb;
+            if (blurAmt > 0.0005) {
+              vec2 stepUv = toEdge * blurAmt;
+              col = col * 0.36
+                + texture2D(uSceneTex, clamp(vUv - stepUv * 0.35, 0.001, 0.999)).rgb * 0.24
+                + texture2D(uSceneTex, clamp(vUv - stepUv * 0.70, 0.001, 0.999)).rgb * 0.18
+                + texture2D(uSceneTex, clamp(vUv - stepUv * 1.05, 0.001, 0.999)).rgb * 0.13
+                + texture2D(uSceneTex, clamp(vUv - stepUv * 1.40, 0.001, 0.999)).rgb * 0.09;
+            }
+
+            col *= uExposure;
+            col = acesFilmic(col);
+            // Subtle motorsport vignette
+            col *= 1.0 - smoothstep(0.46, 0.94, dist) * 0.18;
+            // Linear to sRGB
+            col = pow(col, vec3(1.0 / 2.2));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+        depthTest: false,
+        depthWrite: false,
+      });
+      postScene.add(new THREE.Mesh(postGeo, postMat));
+      disposables.push(postTarget, postGeo, postMat);
+    }
 
     // 5. Sky Dome (Soft Gradient in Moody Daylight Tones vs Sunny Day)
     const skyDome = isDay ? createDaySkyDome() : createMoodyDaylightSkyDome();
@@ -225,7 +303,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       disposables.push(clouds);
     }
 
-    // 6. Lighting: Sky/Ground Hemisphere + Directional Sun with Soft Shadows + Cool Rim Fill
+    // 6. Lighting: Sky/Ground Hemisphere + Tight Razor-Sharp Directional Sun Shadows + Cool Rim Fill
     const hemi = new THREE.HemisphereLight(
       isDay ? 0xa5ccfa : 0x8298b8,
       isDay ? 0x3b4d2b : 0x1e242b,
@@ -233,23 +311,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     );
     scene.add(hemi);
 
-    const sunDir = new THREE.DirectionalLight(isDay ? 0xfff3d6 : 0xffdfba, isDay ? 2.4 : 2.15);
-    sunDir.position.set(28, 34, 28);
+    const sunDir = new THREE.DirectionalLight(isDay ? 0xfff3d6 : 0xffdfba, isDay ? 2.45 : 2.2);
+    sunDir.position.set(26, 32, 26);
     sunDir.castShadow = true;
     const shadowRes = graphicsQuality === 'low' ? 1024 : 2048;
     sunDir.shadow.mapSize.set(shadowRes, shadowRes);
     sunDir.shadow.camera.near = 2;
-    sunDir.shadow.camera.far = 140;
-    sunDir.shadow.camera.left = -16;
-    sunDir.shadow.camera.right = 16;
-    sunDir.shadow.camera.top = 72;
-    sunDir.shadow.camera.bottom = -24;
-    sunDir.shadow.bias = -0.0004;
-    sunDir.shadow.normalBias = 0.02;
+    sunDir.shadow.camera.far = 115;
+    sunDir.shadow.camera.left = -13;
+    sunDir.shadow.camera.right = 13;
+    sunDir.shadow.camera.top = 56;
+    sunDir.shadow.camera.bottom = -14;
+    sunDir.shadow.bias = -0.00035;
+    sunDir.shadow.normalBias = 0.018;
     scene.add(sunDir);
     scene.add(sunDir.target);
 
-    const rimFill = new THREE.DirectionalLight(isDay ? 0xbae6fd : 0x7fa3cc, 0.48);
+    const rimFill = new THREE.DirectionalLight(isDay ? 0xbae6fd : 0x7fa3cc, 0.52);
     rimFill.position.set(-22, 16, -18);
     scene.add(rimFill);
 
@@ -293,28 +371,31 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     });
     disposables.push(gravelTex, gravelGeo, gravelMat);
 
-    // Textured Asphalt Road Surface with Bump Micro-Relief
+    // High-Res 1024x1024 Asphalt with Tangent-Space Normal Map & Lane-Groove Roughness Map
     const asphaltTex = createRaceAsphaltTexture(isDay);
-    const asphaltBumpTex = createAsphaltBumpTexture();
+    const asphaltNormalTex = createAsphaltNormalTexture();
+    const asphaltRoughTex = createAsphaltRoughnessTexture();
     const asphaltRepeatZ = Math.max(18, Math.round(trackTotalLen / 18));
     asphaltTex.repeat.set(1, asphaltRepeatZ);
-    asphaltBumpTex.repeat.set(1, asphaltRepeatZ);
+    asphaltRoughTex.repeat.set(1, asphaltRepeatZ);
+    asphaltNormalTex.repeat.set(4, Math.max(48, Math.round(trackTotalLen / 4)));
 
     const trackGeo = new THREE.PlaneGeometry(17.8, trackTotalLen);
     trackGeo.rotateX(-Math.PI / 2);
     const trackMat = new THREE.MeshStandardMaterial({
       map: asphaltTex,
-      bumpMap: asphaltBumpTex,
-      bumpScale: 0.035,
-      roughness: 0.56,
-      metalness: 0.1,
-      envMapIntensity: 0.68,
+      normalMap: asphaltNormalTex,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: asphaltRoughTex,
+      roughness: 0.72,
+      metalness: 0.08,
+      envMapIntensity: 0.85,
     });
     const trackMesh = new THREE.Mesh(trackGeo, trackMat);
     trackMesh.position.set(0, 0, trackCenterZ);
     trackMesh.receiveShadow = true;
     scene.add(trackMesh);
-    disposables.push(asphaltTex, asphaltBumpTex, trackGeo, trackMat);
+    disposables.push(asphaltTex, asphaltNormalTex, asphaltRoughTex, trackGeo, trackMat);
 
     // Painted Rumble Curbs along both track edges
     const curbTex = createRaceCurbTexture(isDay);
@@ -685,6 +766,107 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       disposables.push(poleGeo, poleMat, armGeo, lampGeo, lampMat);
     }
 
+    // 9e. Instanced Tire-Barrier Clusters along outer runoff shoulders
+    const tireClusterZ: number[] = [];
+    for (let tz = 22; tz <= trackLength + 20; tz += 65) {
+      tireClusterZ.push(tz);
+    }
+    if (tireClusterZ.length > 0) {
+      const tireBlockGeo = new THREE.CylinderGeometry(0.45, 0.48, 0.72, 12);
+      const tireBlockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.06 });
+      const tireInst = new THREE.InstancedMesh(tireBlockGeo, tireBlockMat, tireClusterZ.length * 6);
+      const redTireCol = new THREE.Color(0xc93b2e);
+      const darkTireCol = new THREE.Color(0x1f2430);
+      let ti = 0;
+      tireClusterZ.forEach((tz) => {
+        [-10.82, 10.82].forEach((x) => {
+          [-0.95, 0, 0.95].forEach((dz, idx) => {
+            dummy.position.set(x, 0.36, tz + dz);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            tireInst.setMatrixAt(ti, dummy.matrix);
+            tireInst.setColorAt(ti, idx % 2 === 0 ? redTireCol : darkTireCol);
+            ti++;
+          });
+        });
+      });
+      if (tireInst.instanceColor) tireInst.instanceColor.needsUpdate = true;
+      scene.add(tireInst);
+      disposables.push(tireBlockGeo, tireBlockMat);
+    }
+
+    // 9f. Start-Straight Race Control Tower + Distant Layered Mountain Ridges (Horizon Depth)
+    const towerMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x334155 : 0x1b212d,
+      roughness: 0.55,
+      metalness: 0.45,
+    });
+    const towerGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1526,
+      roughness: 0.12,
+      metalness: 0.25,
+      clearcoat: 0.9,
+      envMapIntensity: 1.2,
+    });
+    const ctrlBaseGeo = new THREE.BoxGeometry(5.5, 11.5, 5.5);
+    const ctrlBase = new THREE.Mesh(ctrlBaseGeo, towerMat);
+    ctrlBase.position.set(-22, 5.75, 10);
+    ctrlBase.castShadow = true;
+    scene.add(ctrlBase);
+
+    const ctrlPodGeo = new THREE.BoxGeometry(8.2, 3.2, 7.6);
+    const ctrlPod = new THREE.Mesh(ctrlPodGeo, towerGlassMat);
+    ctrlPod.position.set(-21.5, 12.8, 10);
+    scene.add(ctrlPod);
+
+    const ctrlRoofGeo = new THREE.BoxGeometry(9.0, 0.5, 8.4);
+    const ctrlRoofMat = new THREE.MeshStandardMaterial({ color: 0xf5b942, roughness: 0.4, metalness: 0.35 });
+    const ctrlRoof = new THREE.Mesh(ctrlRoofGeo, ctrlRoofMat);
+    ctrlRoof.position.set(-21.5, 14.65, 10);
+    scene.add(ctrlRoof);
+    disposables.push(towerMat, towerGlassMat, ctrlBaseGeo, ctrlPodGeo, ctrlRoofGeo, ctrlRoofMat);
+
+    // Distant Mountain Ridges flanking the circuit & closing the far horizon
+    const ridgeCount = graphicsQuality === 'low' ? 28 : 54;
+    const ridgeGeo = new THREE.ConeGeometry(42, 34, 5);
+    const ridgeMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      metalness: 0.02,
+      envMapIntensity: 0.2,
+    });
+    const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
+    const ridgeCols = isDay
+      ? [new THREE.Color(0x6c88a8), new THREE.Color(0x5b7696), new THREE.Color(0x7c96b4)]
+      : [new THREE.Color(0x283649), new THREE.Color(0x314156), new THREE.Color(0x222e3e)];
+    for (let i = 0; i < ridgeCount; i++) {
+      const isHorizonCap = i >= ridgeCount - 8;
+      if (isHorizonCap) {
+        const idxCap = i - (ridgeCount - 8);
+        const hx = -220 + idxCap * 62;
+        const hz = trackLength + 175 + ((idxCap * 23) % 45);
+        const hScale = 1.2 + ((idxCap * 7) % 4) * 0.25;
+        dummy.position.set(hx, 14 * hScale - 2, hz);
+        dummy.scale.set(hScale * 1.4, hScale, hScale * 0.9);
+        dummy.rotation.set(0, idxCap * 0.6, 0);
+      } else {
+        const isRight = i % 2 === 0;
+        const rx = (isRight ? 1 : -1) * (105 + ((i * 29) % 65));
+        const rz = -40 + (i / (ridgeCount - 8)) * (trackLength + 200);
+        const rScale = 0.9 + ((i * 13) % 7) * 0.22;
+        dummy.position.set(rx, 14 * rScale - 2, rz);
+        dummy.scale.set(rScale * 1.2, rScale, rScale * 1.6);
+        dummy.rotation.set(0, i * 0.5, 0);
+      }
+      dummy.updateMatrix();
+      ridgeInst.setMatrixAt(i, dummy.matrix);
+      ridgeInst.setColorAt(i, ridgeCols[i % ridgeCols.length]);
+    }
+    if (ridgeInst.instanceColor) ridgeInst.instanceColor.needsUpdate = true;
+    scene.add(ridgeInst);
+    disposables.push(ridgeGeo, ridgeMat);
+
     // 10. Roadside Motion-Blur Speed Streaks (LineSegments along track shoulders)
     const streakCount = graphicsQuality === 'low' ? 36 : 72;
     const streakGeo = new THREE.BufferGeometry();
@@ -981,12 +1163,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             ? THREE.MathUtils.clamp((playerTargetKmh - racer.speed) / 26, -0.75, 1)
             : 0;
           const accelPitch = THREE.MathUtils.clamp(-accelDiff * 0.04, -0.04, 0.028);
+          const isBraking = racer.isPlayer && accelDiff < -0.1;
+          const wheelBlurRatio = THREE.MathUtils.clamp((racer.speed - 28) / 52, 0, 1);
           updateCarDynamics(
             mesh,
             wheelAngle,
             isRaceActiveRef.current ? nitroRatio : 0,
             tSec,
             isRaceActiveRef.current ? accelPitch : 0,
+            isRaceActiveRef.current && isBraking,
+            wheelBlurRatio,
           );
 
           // Emit visible exhaust & tire-wake dust particles behind moving cars
@@ -1091,8 +1277,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       if (playerRacer) {
         const playerMesh = carGroupMap.get(playerRacer.id);
         if (playerMesh) {
-          sunDir.position.set(28, 34, playerMesh.position.z + 28);
-          sunDir.target.position.set(0, 0, playerMesh.position.z + 16);
+          sunDir.position.set(26, 32, playerMesh.position.z + 26);
+          sunDir.target.position.set(0, 0, playerMesh.position.z + 18);
 
           const speedNorm = THREE.MathUtils.clamp(playerCurrentKmh / 85, 0, 1.35);
           const boostRatio = THREE.MathUtils.clamp((playerTargetKmh - 26) / 55, 0, 1);
@@ -1180,7 +1366,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         onUpdateRacersRef.current(currentRacers.map((r) => ({ ...r })));
       }
 
-      renderer.render(scene, camera);
+      if (postTarget && postScene && postCam && postMat) {
+        const speedNormBlur = THREE.MathUtils.clamp((playerCurrentKmh - 26) / 68, 0, 1);
+        postMat.uniforms.uSpeedBlur.value = isRaceActiveRef.current ? speedNormBlur * 0.022 : 0;
+        renderer.setRenderTarget(postTarget);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        renderer.render(postScene, postCam);
+      } else {
+        renderer.render(scene, camera);
+      }
     };
 
     animationFrameId = requestAnimationFrame(animate);
@@ -1192,6 +1387,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (postTarget) {
+        postTarget.setSize(Math.floor(w * dpr), Math.floor(h * dpr));
+      }
     };
 
     const resizeObserver = new ResizeObserver(handleResize);

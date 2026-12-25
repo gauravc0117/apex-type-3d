@@ -300,6 +300,21 @@ function createWheel(
   cap.position.x = isRightSide ? -width * 0.47 : width * 0.47;
   wheel.add(cap);
 
+  // Subtle spinning spoke motion-blur disc that fades in at high speeds
+  const blurGeo = new THREE.RingGeometry(radius * 0.18, radius * 0.61, 24);
+  blurGeo.rotateY(isRightSide ? -Math.PI / 2 : Math.PI / 2);
+  const blurMat = new THREE.MeshBasicMaterial({
+    color: 0x94a3b8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const blurDisc = new THREE.Mesh(blurGeo, blurMat);
+  blurDisc.name = 'wheelBlur';
+  blurDisc.position.x = isRightSide ? -width * 0.455 : width * 0.455;
+  wheel.add(blurDisc);
+
   return wheel;
 }
 
@@ -1578,6 +1593,7 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
   }
 
   group.userData.nitroFlames = nitroFlames;
+  group.userData.taillightMat = taillightMat;
   return group;
 }
 
@@ -1587,12 +1603,28 @@ export function updateCarDynamics(
   nitroIntensity: number,
   timeSec: number,
   accelPitch: number = 0,
+  isBraking: boolean = false,
+  speedBlurRatio: number = 0,
 ) {
   carGroup.traverse((child) => {
     if (child.name === 'wheel') {
       child.rotation.x += wheelDeltaAngle;
+    } else if (child.name === 'wheelBlur') {
+      const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (m) {
+        m.opacity = THREE.MathUtils.clamp(speedBlurRatio, 0, 1) * 0.36;
+      }
     }
   });
+
+  const tailMat = carGroup.userData.taillightMat as THREE.MeshBasicMaterial | undefined;
+  if (tailMat) {
+    if (isBraking) {
+      tailMat.color.setRGB(3.2, 0.25, 0.14);
+    } else {
+      tailMat.color.setRGB(1.45, 0.22, 0.12);
+    }
+  }
 
   // Squat slightly back on hard acceleration, dip nose gently on braking, plus subtle engine rumble
   carGroup.rotation.x = THREE.MathUtils.lerp(carGroup.rotation.x, accelPitch, 0.14);

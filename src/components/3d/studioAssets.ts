@@ -1017,60 +1017,59 @@ export function createMoodyDaylightEnvTexture(renderer: THREE.WebGLRenderer): TH
   );
   envScene.add(groundDome);
 
-  // Soft horizon ring
+  // Soft horizon ring with crisp contrast band for clearcoat body reflections
   const horizonBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(19, 19, 4.2, 24, 1, true),
+    new THREE.CylinderGeometry(19, 19, 4.6, 24, 1, true),
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.58, 0.64, 0.74),
+      color: new THREE.Color(0.72, 0.78, 0.88),
       side: THREE.BackSide,
     }),
   );
-  horizonBand.position.y = 1.4;
+  horizonBand.position.y = 1.5;
   envScene.add(horizonBand);
 
   // Warm sun highlight patch for glossy car body speculars
   const sunPatch = new THREE.Mesh(
-    new THREE.CircleGeometry(4.5, 20),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.2, 1.55) }),
+    new THREE.CircleGeometry(4.2, 20),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.75, 1.85) }),
   );
   sunPatch.position.set(10, 9, 12);
   sunPatch.lookAt(0, 0, 0);
   envScene.add(sunPatch);
 
-  // Soft overcast cloud sky streaks overhead
-  const cloudStripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.15, 1.32) });
-  [-4.5, 0, 4.5].forEach((x, idx) => {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 24), cloudStripMat);
+  // Crisp overcast cloud sky reflection strips overhead
+  const cloudStripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.42, 1.52, 1.7) });
+  [-4.8, 0, 4.8].forEach((x, idx) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 24), cloudStripMat);
     strip.position.set(x, 12 + idx * 0.4, 0);
     strip.rotation.x = Math.PI / 2;
     envScene.add(strip);
   });
 
-  const rt = pmrem.fromScene(envScene, 0.045);
+  const rt = pmrem.fromScene(envScene, 0.032);
   pmrem.dispose();
   return rt.texture;
 }
 
 /**
- * Rich realistic charcoal-tarmac asphalt texture with multi-scale mineral aggregate,
- * rubbered-in racing grooves, subtle tar seams, and crisp outer white edge lines.
+ * High-resolution 1024x1024 charcoal-tarmac asphalt texture with multi-scale mineral
+ * aggregate, rubbered-in racing grooves, subtle tar seams, and weathered edge lines.
  */
 export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
-  const w = 512;
-  const h = 512;
+  const w = 1024;
+  const h = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Base tarmac tone (deep slate-charcoal in moody mode, slightly lighter sun-baked tarmac in day)
-  ctx.fillStyle = isDay ? '#2d3442' : '#202530';
+  ctx.fillStyle = isDay ? '#2d3442' : '#1f2430';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle longitudinal paving lanes & tonal variation
   for (let i = 0; i < 10; i++) {
     const x = (i / 10) * w;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.04)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.048)';
     ctx.fillRect(x, 0, w / 10, h);
   }
 
@@ -1078,46 +1077,48 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
   const laneCenters = [0.14, 0.32, 0.5, 0.68, 0.86];
   laneCenters.forEach((lc) => {
     const x = lc * w;
-    [-11, 11].forEach((offset) => {
-      const grad = ctx.createLinearGradient(x + offset - 10, 0, x + offset + 10, 0);
+    [-22, 22].forEach((offset) => {
+      const grad = ctx.createLinearGradient(x + offset - 20, 0, x + offset + 20, 0);
       grad.addColorStop(0, 'rgba(10, 12, 16, 0)');
-      grad.addColorStop(0.5, 'rgba(8, 10, 14, 0.34)');
+      grad.addColorStop(0.5, 'rgba(7, 9, 13, 0.42)');
       grad.addColorStop(1, 'rgba(10, 12, 16, 0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(x + offset - 10, 0, 20, h);
+      ctx.fillRect(x + offset - 20, 0, 40, h);
     });
   });
 
-  // Deterministic pseudo-random mineral aggregate grain (multi-scale for grazing chase-cam clarity)
+  // Deterministic multi-scale mineral aggregate grain
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 24000; i++) {
+  for (let i = 0; i < 55000; i++) {
     const x = rand() * w;
     const y = rand() * h;
-    const isLight = rand() > 0.48;
-    const sz = rand() > 0.82 ? 2.4 : 1.3;
-    const alpha = isLight ? 0.045 + rand() * 0.055 : 0.05 + rand() * 0.07;
-    ctx.fillStyle = isLight ? `rgba(195, 205, 220, ${alpha})` : `rgba(6, 8, 12, ${alpha})`;
+    const isLight = rand() > 0.47;
+    const sz = rand() > 0.84 ? 3.0 : rand() > 0.45 ? 1.8 : 1.1;
+    const alpha = isLight ? 0.04 + rand() * 0.065 : 0.05 + rand() * 0.075;
+    ctx.fillStyle = isLight ? `rgba(205, 215, 230, ${alpha})` : `rgba(6, 8, 12, ${alpha})`;
     ctx.fillRect(x, y, sz, sz);
   }
 
-  // Subtle longitudinal tar crack/seam
-  ctx.strokeStyle = 'rgba(8, 10, 14, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.41, 0);
-  ctx.lineTo(w * 0.412, h * 0.5);
-  ctx.lineTo(w * 0.409, h);
-  ctx.stroke();
+  // Subtle longitudinal tar cracks/seams
+  [0.23, 0.41, 0.77].forEach((ratio, idx) => {
+    ctx.strokeStyle = 'rgba(8, 10, 14, 0.45)';
+    ctx.lineWidth = idx === 1 ? 2.2 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w * ratio, 0);
+    ctx.lineTo(w * (ratio + 0.004), h * 0.5);
+    ctx.lineTo(w * (ratio - 0.002), h);
+    ctx.stroke();
+  });
 
   // Painted solid outer boundary lines near road edges
-  ctx.fillStyle = isDay ? 'rgba(241, 245, 249, 0.85)' : 'rgba(203, 213, 225, 0.72)';
-  ctx.fillRect(10, 0, 7, h);
-  ctx.fillRect(w - 17, 0, 7, h);
+  ctx.fillStyle = isDay ? 'rgba(241, 245, 249, 0.88)' : 'rgba(215, 224, 236, 0.78)';
+  ctx.fillRect(20, 0, 13, h);
+  ctx.fillRect(w - 33, 0, 13, h);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -1125,6 +1126,99 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
   tex.repeat.set(1, 26);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Tangent-space RGB Normal Map for realistic sunlight micro-speculars across tarmac grit.
+ */
+export function createAsphaltNormalTexture(): THREE.DataTexture {
+  const size = 256;
+  const heightField = new Float32Array(size * size);
+  let seed = 4242;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < size * size; i++) {
+    heightField[i] = rand() * 0.75 + (i % 7 === 0 ? 0.25 : 0);
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  const strength = 2.1;
+  for (let y = 0; y < size; y++) {
+    const ym1 = (y - 1 + size) % size;
+    const yp1 = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm1 = (x - 1 + size) % size;
+      const xp1 = (x + 1) % size;
+
+      const dX = (heightField[y * size + xp1] - heightField[y * size + xm1]) * strength;
+      const dY = (heightField[yp1 * size + x] - heightField[ym1 * size + x]) * strength;
+
+      const invLen = 1 / Math.sqrt(dX * dX + dY * dY + 1);
+      const nx = -dX * invLen;
+      const ny = -dY * invLen;
+      const nz = invLen;
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 96);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Road roughness map: smoother polished rubber tire grooves vs rougher mineral tarmac shoulders.
+ */
+export function createAsphaltRoughnessTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#c8c8c8'; // ~0.78 base roughness
+  ctx.fillRect(0, 0, size, size);
+
+  const laneCenters = [0.14, 0.32, 0.5, 0.68, 0.86];
+  laneCenters.forEach((lc) => {
+    const x = lc * size;
+    const grad = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
+    grad.addColorStop(0, 'rgba(120, 120, 120, 0)');
+    grad.addColorStop(0.5, 'rgba(72, 72, 72, 0.82)'); // smoother polished tire groove
+    grad.addColorStop(1, 'rgba(120, 120, 120, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - 16, 0, 32, size);
+  });
+
+  let seed = 8801;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 6000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = Math.floor(110 + rand() * 110);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 26);
   return tex;
 }
 
