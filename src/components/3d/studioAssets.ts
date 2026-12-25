@@ -1060,13 +1060,13 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = isDay ? '#2d3442' : '#1f2430';
+  ctx.fillStyle = isDay ? '#2e3543' : '#252b37';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle longitudinal paving lanes & tonal variation
   for (let i = 0; i < 10; i++) {
     const x = (i / 10) * w;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.048)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.04)';
     ctx.fillRect(x, 0, w / 10, h);
   }
 
@@ -1077,7 +1077,7 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
     [-22, 22].forEach((offset) => {
       const grad = ctx.createLinearGradient(x + offset - 20, 0, x + offset + 20, 0);
       grad.addColorStop(0, 'rgba(10, 12, 16, 0)');
-      grad.addColorStop(0.5, 'rgba(7, 9, 13, 0.42)');
+      grad.addColorStop(0.5, 'rgba(7, 9, 13, 0.34)');
       grad.addColorStop(1, 'rgba(10, 12, 16, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(x + offset - 20, 0, 40, h);
@@ -1091,20 +1091,20 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 55000; i++) {
+  for (let i = 0; i < 42000; i++) {
     const x = rand() * w;
     const y = rand() * h;
     const isLight = rand() > 0.47;
-    const sz = rand() > 0.84 ? 3.0 : rand() > 0.45 ? 1.8 : 1.1;
-    const alpha = isLight ? 0.04 + rand() * 0.065 : 0.05 + rand() * 0.075;
+    const sz = rand() > 0.84 ? 2.6 : 1.5;
+    const alpha = isLight ? 0.035 + rand() * 0.045 : 0.04 + rand() * 0.05;
     ctx.fillStyle = isLight ? `rgba(205, 215, 230, ${alpha})` : `rgba(6, 8, 12, ${alpha})`;
     ctx.fillRect(x, y, sz, sz);
   }
 
   // Subtle longitudinal tar cracks/seams
   [0.23, 0.41, 0.77].forEach((ratio, idx) => {
-    ctx.strokeStyle = 'rgba(8, 10, 14, 0.45)';
-    ctx.lineWidth = idx === 1 ? 2.2 : 1.5;
+    ctx.strokeStyle = 'rgba(8, 10, 14, 0.35)';
+    ctx.lineWidth = idx === 1 ? 2.0 : 1.4;
     ctx.beginPath();
     ctx.moveTo(w * ratio, 0);
     ctx.lineTo(w * (ratio + 0.004), h * 0.5);
@@ -1113,7 +1113,7 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
   });
 
   // Painted solid outer boundary lines near road edges
-  ctx.fillStyle = isDay ? 'rgba(241, 245, 249, 0.88)' : 'rgba(215, 224, 236, 0.78)';
+  ctx.fillStyle = isDay ? 'rgba(241, 245, 249, 0.9)' : 'rgba(226, 232, 240, 0.85)';
   ctx.fillRect(20, 0, 13, h);
   ctx.fillRect(w - 33, 0, 13, h);
 
@@ -1127,11 +1127,11 @@ export function createRaceAsphaltTexture(isDay = false): THREE.CanvasTexture {
 }
 
 /**
- * Tangent-space RGB Normal Map for realistic sunlight micro-speculars across tarmac grit.
+ * Mipmapped, smoothed tangent-space Normal Map for subtle asphalt sheen without pixel static.
  */
-export function createAsphaltNormalTexture(): THREE.DataTexture {
+export function createAsphaltNormalTexture(): THREE.CanvasTexture {
   const size = 256;
-  const heightField = new Float32Array(size * size);
+  const raw = new Float32Array(size * size);
   let seed = 4242;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -1139,11 +1139,33 @@ export function createAsphaltNormalTexture(): THREE.DataTexture {
   };
 
   for (let i = 0; i < size * size; i++) {
-    heightField[i] = rand() * 0.75 + (i % 7 === 0 ? 0.25 : 0);
+    raw[i] = rand();
   }
 
-  const data = new Uint8Array(size * size * 4);
-  const strength = 2.1;
+  // Smooth 3x3 box blur on heightfield so normals never cause moire shimmer
+  const smooth = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = (y + dy + size) % size;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = (x + dx + size) % size;
+          sum += raw[yy * size + xx];
+        }
+      }
+      smooth[y * size + x] = sum / 9;
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const imgData = ctx.createImageData(size, size);
+  const data = imgData.data;
+  const strength = 0.45;
+
   for (let y = 0; y < size; y++) {
     const ym1 = (y - 1 + size) % size;
     const yp1 = (y + 1) % size;
@@ -1151,8 +1173,8 @@ export function createAsphaltNormalTexture(): THREE.DataTexture {
       const xm1 = (x - 1 + size) % size;
       const xp1 = (x + 1) % size;
 
-      const dX = (heightField[y * size + xp1] - heightField[y * size + xm1]) * strength;
-      const dY = (heightField[yp1 * size + x] - heightField[ym1 * size + x]) * strength;
+      const dX = (smooth[y * size + xp1] - smooth[y * size + xm1]) * strength;
+      const dY = (smooth[yp1 * size + x] - smooth[ym1 * size + x]) * strength;
 
       const invLen = 1 / Math.sqrt(dX * dX + dY * dY + 1);
       const nx = -dX * invLen;
@@ -1167,11 +1189,12 @@ export function createAsphaltNormalTexture(): THREE.DataTexture {
     }
   }
 
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  ctx.putImageData(imgData, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 96);
-  tex.needsUpdate = true;
+  tex.repeat.set(3, 52);
+  tex.anisotropy = 8;
   return tex;
 }
 

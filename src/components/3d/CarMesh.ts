@@ -3,7 +3,6 @@ import type { Vehicle } from '../../types/game';
 import {
   createCarbonNormalTexture,
   createCarbonTexture,
-  createCarPaintFlakeNormalTexture,
   createGlowSpriteTexture,
   createHeadlightBeamTexture,
 } from './studioAssets';
@@ -34,14 +33,6 @@ function getCarbonNormalTexture(): THREE.DataTexture {
     cachedCarbonNormalTex = createCarbonNormalTexture();
   }
   return cachedCarbonNormalTex;
-}
-
-let cachedPaintFlakeTex: THREE.DataTexture | null = null;
-function getPaintFlakeNormalTexture(): THREE.DataTexture {
-  if (!cachedPaintFlakeTex) {
-    cachedPaintFlakeTex = createCarPaintFlakeNormalTexture();
-  }
-  return cachedPaintFlakeTex;
 }
 
 let cachedBeamTex: THREE.CanvasTexture | null = null;
@@ -110,6 +101,7 @@ interface LoftSection {
 function createLoftedHull(sections: LoftSection[], material: THREE.Material): THREE.Mesh {
   const ringPts = 9;
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
 
   for (let i = 0; i < sections.length; i++) {
@@ -130,8 +122,10 @@ function createLoftedHull(sections: LoftSection[], material: THREE.Material): TH
       [-bw, s.bottomY],
     ];
 
+    const vCoord = s.z * 0.25 + 0.5;
     for (let j = 0; j < ringPts; j++) {
       positions.push(ring[j][0], ring[j][1], s.z);
+      uvs.push(j / (ringPts - 1), vCoord);
     }
   }
 
@@ -152,6 +146,7 @@ function createLoftedHull(sections: LoftSection[], material: THREE.Material): TH
   const rearCenterIdx = positions.length / 3;
   const s0 = sections[0];
   positions.push(0, (s0.bottomY + s0.crownY) * 0.5, s0.z);
+  uvs.push(0.5, s0.z * 0.25 + 0.5);
   for (let j = 0; j < ringPts; j++) {
     const jNext = (j + 1) % ringPts;
     indices.push(rearCenterIdx, j, jNext);
@@ -162,6 +157,7 @@ function createLoftedHull(sections: LoftSection[], material: THREE.Material): TH
   const sLast = sections[sections.length - 1];
   const lastRow = (sections.length - 1) * ringPts;
   positions.push(0, (sLast.bottomY + sLast.crownY) * 0.5, sLast.z);
+  uvs.push(0.5, sLast.z * 0.25 + 0.5);
   for (let j = 0; j < ringPts; j++) {
     const jNext = (j + 1) % ringPts;
     indices.push(frontCenterIdx, lastRow + jNext, lastRow + j);
@@ -169,6 +165,7 @@ function createLoftedHull(sections: LoftSection[], material: THREE.Material): TH
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
@@ -357,21 +354,6 @@ function createWheel(
   cap.position.x = isRightSide ? -width * 0.47 : width * 0.47;
   wheel.add(cap);
 
-  // Subtle spinning spoke motion-blur disc that fades in at high speeds
-  const blurGeo = new THREE.RingGeometry(radius * 0.18, radius * 0.62, 24);
-  blurGeo.rotateY(isRightSide ? -Math.PI / 2 : Math.PI / 2);
-  const blurMat = new THREE.MeshBasicMaterial({
-    color: 0x94a3b8,
-    transparent: true,
-    opacity: 0,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const blurDisc = new THREE.Mesh(blurGeo, blurMat);
-  blurDisc.name = 'wheelBlur';
-  blurDisc.position.x = isRightSide ? -width * 0.455 : width * 0.455;
-  wheel.add(blurDisc);
-
   return wheel;
 }
 
@@ -429,13 +411,11 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: mainColor,
-    roughness: 0.16,
-    metalness: 0.66,
+    roughness: 0.14,
+    metalness: 0.58,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    normalMap: getPaintFlakeNormalTexture(),
-    normalScale: new THREE.Vector2(0.032, 0.032),
-    envMapIntensity: 1.52,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.55,
   });
 
   const accentMat = new THREE.MeshPhysicalMaterial({
@@ -767,22 +747,27 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
           waistY: spec.noseY + (spec.hoodMidY - spec.noseY) * 0.45,
           topY: spec.noseY + (spec.hoodMidY - spec.noseY) * 0.62,
           crownY: spec.noseY + (spec.hoodMidY - spec.noseY) * 0.7,
-          halfWidth: 0.56,
-          topHalfWidth: 0.46,
+          halfWidth: 0.62,
+          topHalfWidth: 0.55,
         },
         {
-          z: 2.28,
+          z: 2.24,
           bottomY: spec.sillY + 0.01,
-          waistY: spec.noseY - 0.03,
+          waistY: spec.noseY - 0.02,
           topY: spec.noseY,
-          crownY: spec.noseY + 0.02,
-          halfWidth: 0.46,
-          topHalfWidth: 0.36,
+          crownY: spec.noseY + 0.025,
+          halfWidth: 0.61,
+          topHalfWidth: 0.54,
         },
       ],
       bodyMat,
     );
     group.add(centerHull);
+
+    // Seamless front lower intake fascia bridging left and right fenders cleanly
+    const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.42, Math.max(0.08, spec.noseY - spec.sillY - 0.02), 0.14), darkTrimMat);
+    frontGrille.position.set(0, spec.sillY + (spec.noseY - spec.sillY) * 0.45, 2.22);
+    group.add(frontGrille);
 
     // 2. Sculpted side fender pods with real semicircular wheel-arch cutouts
     const wellTopGeo = new THREE.CylinderGeometry(
@@ -1114,12 +1099,12 @@ export function buildCarMesh(vehicle: Vehicle, options: CarMeshOptions = {}): TH
     }
 
     // 7. Mirrors, Modern LED Blade Headlights, Segmented OLED Taillights & Rain Light
-    addSideMirrors(0.76, spec.waistY + 0.12, 0.68);
+    addSideMirrors(0.92, spec.waistY + 0.1, 0.68);
     addModernLights(
-      2.18,
+      2.14,
       -2.21,
       0.92,
-      spec.noseY + 0.07,
+      spec.noseY + 0.035,
       spec.tailY - 0.08,
       Boolean(spec.hasFullLightbar),
       spec.hasEnduranceHeads ? enduranceHeadMat : headlightMat,
@@ -1704,16 +1689,11 @@ export function updateCarDynamics(
   timeSec: number,
   accelPitch: number = 0,
   isBraking: boolean = false,
-  speedBlurRatio: number = 0,
+  _speedBlurRatio: number = 0,
 ) {
   carGroup.traverse((child) => {
     if (child.name === 'wheel') {
       child.rotation.x += wheelDeltaAngle;
-    } else if (child.name === 'wheelBlur') {
-      const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-      if (m) {
-        m.opacity = THREE.MathUtils.clamp(speedBlurRatio, 0, 1) * 0.36;
-      }
     }
   });
 
