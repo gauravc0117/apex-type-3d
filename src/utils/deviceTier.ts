@@ -52,7 +52,7 @@ export function detectRecommendedGraphicsQuality(): DeviceGraphicsProfile {
   if (isLowGpu || (mem > 0 && mem <= 2) || (cores <= 4 && mem > 0 && mem <= 4) || (isTouchDevice && cores <= 4)) {
     cachedProfile = {
       quality: 'low',
-      reason: 'Low/Mobile GPU detected — light 10K-tri models & 60 FPS mode',
+      reason: 'Low/Mobile GPU detected — disables mirror & heavy shadow passes for smooth FPS',
     };
     return cachedProfile;
   }
@@ -75,7 +75,7 @@ export function detectRecommendedGraphicsQuality(): DeviceGraphicsProfile {
     quality: isTouchDevice && cores <= 6 ? 'low' : 'medium',
     reason:
       isTouchDevice && cores <= 6
-        ? 'Mobile device — optimized light 3D geometry for smooth 60 FPS'
+        ? 'Mobile device — disables mirror & heavy shadows for smooth FPS'
         : 'Mid-range GPU — balanced PBR shaders & shadows',
   };
   return cachedProfile;

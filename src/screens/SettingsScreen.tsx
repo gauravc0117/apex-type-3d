@@ -246,7 +246,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <span className="font-display text-sm uppercase">{qual}</span>
                 <span className={`text-[10px] font-mono font-normal mt-1 flex items-center gap-1 ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
                   <Cpu className="w-3 h-3" />
-                  {qual === 'low' ? '10K LOD • 60 FPS' : qual === 'medium' ? '35K Balanced' : 'Mirror + Ultra'}
+                  {qual === 'low' ? 'Max FPS' : qual === 'medium' ? 'Balanced FX' : 'Mirror + Ultra'}
                 </span>
               </button>
             ))}

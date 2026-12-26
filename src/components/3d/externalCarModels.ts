@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { GraphicsQuality } from '../../types/game';
@@ -31,15 +32,8 @@ const MODEL_PROFILES: Record<string, ModelProfile> = {
   '/models/hypercar.glb': { yawOffset: 0, targetLength: 4.74 },
   '/models/wedge.glb': { yawOffset: 0, targetLength: 4.55 },
   '/models/mclaren.glb': { yawOffset: 0, targetLength: 5.1, preservePaintMap: true },
-  '/models/mercedes-gls-580.glb': { yawOffset: 0, targetLength: 4.84 },
+  '/models/mercedes-gls-580.fbx': { yawOffset: 0, targetLength: 4.84 },
 };
-
-function resolveTierModelUrl(modelUrl: string, graphicsQuality?: GraphicsQuality): string {
-  if (graphicsQuality === 'low' && modelUrl.startsWith('/models/')) {
-    return modelUrl.replace('/models/', '/models-low/');
-  }
-  return modelUrl;
-}
 
 const cachedRawTemplates = new Map<string, Promise<THREE.Group>>();
 
@@ -53,6 +47,14 @@ function getGltfLoader(): GLTFLoader {
     sharedGltfLoader.setMeshoptDecoder(MeshoptDecoder);
   }
   return sharedGltfLoader;
+}
+
+let sharedFbxLoader: FBXLoader | null = null;
+function getFbxLoader(): FBXLoader {
+  if (!sharedFbxLoader) {
+    sharedFbxLoader = new FBXLoader();
+  }
+  return sharedFbxLoader;
 }
 
 function isPaintSlot(matName: string): boolean {
@@ -82,29 +84,17 @@ function createUpgradedMaterial(
   secondaryColor: THREE.Color,
   profile: ModelProfile,
   isRaceCar: boolean,
-  graphicsQuality: GraphicsQuality,
   taillightMats: THREE.MeshBasicMaterial[],
 ): THREE.Material {
   const rawName = srcMat.name || '';
   const name = rawName.toLowerCase();
   const srcStd = srcMat as THREE.MeshStandardMaterial;
-  const isLow = graphicsQuality === 'low';
-  const isHigh = graphicsQuality === 'high';
 
-  // 1. Primary metallic body paint (Physical clearcoat on medium/high; fast PBR on low)
+  // 1. Primary clearcoat metallic body paint
   if (isPaintSlot(rawName)) {
     const keepMap = profile.preservePaintMap && !isRaceCar && srcStd.map ? srcStd.map : null;
     const baseColor = keepMap ? new THREE.Color(0xffffff) : primaryColor;
     const isSatin = name.includes('satingraphite');
-    if (isLow) {
-      return new THREE.MeshStandardMaterial({
-        color: baseColor,
-        map: keepMap,
-        roughness: isSatin ? 0.28 : 0.22,
-        metalness: isSatin ? 0.45 : 0.56,
-        envMapIntensity: 1.05,
-      });
-    }
     return new THREE.MeshPhysicalMaterial({
       color: baseColor,
       map: keepMap,
@@ -118,14 +108,6 @@ function createUpgradedMaterial(
 
   // Secondary F1 stripes vs BMW M4 livery accent (keep BMW trunk sleek carbon/metallic accent)
   if (name === 'mesheslivery1mtl') {
-    if (!isHigh) {
-      return new THREE.MeshStandardMaterial({
-        color: 0x1a1f2b,
-        roughness: 0.28,
-        metalness: 0.48,
-        envMapIntensity: 1.0,
-      });
-    }
     return new THREE.MeshPhysicalMaterial({
       color: 0x1a1f2b,
       roughness: 0.24,
@@ -138,15 +120,6 @@ function createUpgradedMaterial(
 
   if (name === 'ext_paint_secondary' || name === 'ext_paint_accent') {
     const keepMap = profile.preservePaintMap && !isRaceCar && srcStd.map ? srcStd.map : null;
-    if (!isHigh) {
-      return new THREE.MeshStandardMaterial({
-        color: keepMap ? new THREE.Color(0xffffff) : secondaryColor,
-        map: keepMap,
-        roughness: 0.26,
-        metalness: 0.55,
-        envMapIntensity: 1.05,
-      });
-    }
     return new THREE.MeshPhysicalMaterial({
       color: keepMap ? new THREE.Color(0xffffff) : secondaryColor,
       map: keepMap,
@@ -177,7 +150,7 @@ function createUpgradedMaterial(
     });
   }
 
-  // 3. Tinted cabin windows & windshield glass (no costly transmission pass on any tier)
+  // 3. Tinted cabin windows & windshield glass
   if (
     name === 'glass' ||
     name === 'vitre' ||
@@ -190,16 +163,6 @@ function createUpgradedMaterial(
     name.includes('glass_tint') ||
     name.includes('streamliner_glass')
   ) {
-    if (!isHigh) {
-      return new THREE.MeshStandardMaterial({
-        color: 0x09101c,
-        roughness: 0.14,
-        metalness: 0.24,
-        transparent: true,
-        opacity: 0.78,
-        envMapIntensity: 1.05,
-      });
-    }
     return new THREE.MeshPhysicalMaterial({
       color: 0x060b14,
       roughness: 0.07,
@@ -256,16 +219,6 @@ function createUpgradedMaterial(
     name.includes('feux_glass') ||
     name.includes('lens')
   ) {
-    if (!isHigh) {
-      return new THREE.MeshStandardMaterial({
-        color: name === 'meshesheadlight51mtl' ? 0x1e293b : 0xdbeafe,
-        roughness: 0.14,
-        metalness: 0.2,
-        transparent: true,
-        opacity: name === 'meshesheadlight51mtl' ? 0.24 : 0.36,
-        envMapIntensity: 1.0,
-      });
-    }
     return new THREE.MeshPhysicalMaterial({
       color: name === 'meshesheadlight51mtl' ? 0x1e293b : 0xdbeafe,
       roughness: 0.08,
@@ -301,12 +254,12 @@ function createUpgradedMaterial(
     name.includes('edge_color198198198') ||
     (name.includes('chrome') && !name.includes('black'))
   ) {
-    const darkDisc = name.includes('discdark') || name.includes('wheel_disc') || name === 'streamliner_brightring';
+    const darkDisc = name.includes('discdark') || name.includes('wheel_disc');
     return new THREE.MeshStandardMaterial({
-      color: name === 'streamliner_brightring' ? 0x64748b : darkDisc ? 0x2f3747 : 0xd0d7e3,
-      roughness: name === 'streamliner_brightring' ? 0.32 : 0.2,
+      color: darkDisc ? 0x2f3747 : 0xd0d7e3,
+      roughness: 0.2,
       metalness: 0.9,
-      envMapIntensity: name === 'streamliner_brightring' ? 0.9 : 1.25,
+      envMapIntensity: 1.25,
     });
   }
 
@@ -355,10 +308,10 @@ function createUpgradedMaterial(
     return new THREE.MeshStandardMaterial({
       color: srcStd.color ? srcStd.color.clone() : new THREE.Color(0xffffff),
       map: srcStd.map,
-      normalMap: isLow ? null : (srcStd.normalMap ?? null),
+      normalMap: srcStd.normalMap ?? null,
       roughness: Math.min(0.75, Math.max(0.22, srcStd.roughness ?? 0.45)),
       metalness: srcStd.metalness ?? 0.35,
-      envMapIntensity: isLow ? 0.72 : 0.9,
+      envMapIntensity: 0.9,
     });
   }
 
@@ -833,19 +786,20 @@ function normalizeAndCacheTemplate(
   return wrapper;
 }
 
-function fetchTemplate(
-  canonicalUrl: string,
-  targetLength: number,
-  graphicsQuality?: GraphicsQuality,
-): Promise<THREE.Group> {
-  const resolvedUrl = resolveTierModelUrl(canonicalUrl, graphicsQuality);
-  const key = `${resolvedUrl}:${targetLength}`;
+function fetchTemplate(modelUrl: string, targetLength: number): Promise<THREE.Group> {
+  const key = `${modelUrl}:${targetLength}`;
   const existing = cachedRawTemplates.get(key);
   if (existing) return existing;
 
   const promise = (async () => {
-    const gltf = await getGltfLoader().loadAsync(resolvedUrl);
-    return normalizeAndCacheTemplate(gltf.scene, canonicalUrl, targetLength);
+    const lower = modelUrl.toLowerCase();
+    if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+      const gltf = await getGltfLoader().loadAsync(modelUrl);
+      return normalizeAndCacheTemplate(gltf.scene, modelUrl, targetLength);
+    }
+
+    const fbx = await getFbxLoader().loadAsync(modelUrl);
+    return normalizeAndCacheTemplate(fbx, modelUrl, targetLength);
   })().catch((err) => {
     cachedRawTemplates.delete(key);
     throw err;
@@ -860,17 +814,17 @@ function fetchTemplate(
  */
 export function preloadExternalCarModel(
   modelUrl: string,
-  graphicsQuality?: GraphicsQuality,
+  _graphicsQuality?: GraphicsQuality,
 ): void {
   const profile = MODEL_PROFILES[modelUrl];
   const targetLength = profile?.targetLength ?? 4.68;
-  fetchTemplate(modelUrl, targetLength, graphicsQuality).catch(() => {
+  fetchTemplate(modelUrl, targetLength).catch(() => {
     // Ignore speculative preload failures
   });
 }
 
 /**
- * Loads a cached external car model (GLB), clones its hierarchy with shared
+ * Loads a cached external car model (FBX/GLB), clones its hierarchy with shared
  * geometry and fresh per-car PBR materials tinted to the requested palette.
  */
 export async function loadExternalCarModel(
@@ -880,7 +834,7 @@ export async function loadExternalCarModel(
   const profile = MODEL_PROFILES[modelUrl] ?? {};
   const targetLength = options.targetLength ?? profile.targetLength ?? 4.68;
   const graphicsQuality: GraphicsQuality = options.graphicsQuality ?? 'high';
-  const template = await fetchTemplate(modelUrl, targetLength, graphicsQuality);
+  const template = await fetchTemplate(modelUrl, targetLength);
   const instance = template.clone(true);
 
   const primaryColor = new THREE.Color(options.primaryColor || '#FF4D3D');
@@ -902,7 +856,6 @@ export async function loadExternalCarModel(
             secondaryColor,
             profile,
             Boolean(options.isRaceCar),
-            graphicsQuality,
             taillightMats,
           );
           upgraded.name = m.name || upgraded.name;
@@ -916,7 +869,6 @@ export async function loadExternalCarModel(
           secondaryColor,
           profile,
           Boolean(options.isRaceCar),
-          graphicsQuality,
           taillightMats,
         );
         upgraded.name = prevName || upgraded.name;
