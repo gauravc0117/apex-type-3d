@@ -2,6 +2,7 @@ import type { PlayerProfile, GameSettings, RaceRecord } from '../types/game';
 import { VEHICLES } from '../data/vehicles';
 import { DEFAULT_RACER_AVATAR, resolveAvatarSrc } from '../data/avatars';
 import { GRAMMAR_PACKS } from '../data/words';
+import { detectRecommendedGraphicsQuality } from './deviceTier';
 
 const PROFILE_KEY = 'tpd_racer_profile_v1';
 const SETTINGS_KEY = 'tpd_racer_settings_v1';
@@ -54,6 +55,13 @@ const DEFAULT_SETTINGS: GameSettings = {
   grammarCategory: 'race',
 };
 
+function getInitialDefaultSettings(): GameSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    graphicsQuality: detectRecommendedGraphicsQuality().quality,
+  };
+}
+
 export function getStoredProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
@@ -94,35 +102,36 @@ export function saveProfile(profile: PlayerProfile): void {
 }
 
 export function getStoredSettings(): GameSettings {
+  const initialDefaults = getInitialDefaultSettings();
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
+    if (!raw) return initialDefaults;
     const parsed = JSON.parse(raw);
     const clampVol = (v: unknown, fb: number) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.min(Math.max(n, 0), 1) : fb;
     };
     return {
-      musicVolume: clampVol(parsed.musicVolume, DEFAULT_SETTINGS.musicVolume),
-      sfxVolume: clampVol(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+      musicVolume: clampVol(parsed.musicVolume, initialDefaults.musicVolume),
+      sfxVolume: clampVol(parsed.sfxVolume, initialDefaults.sfxVolume),
       muted: Boolean(parsed.muted),
       difficulty:
         parsed.difficulty === 'easy' || parsed.difficulty === 'normal' || parsed.difficulty === 'hard'
           ? parsed.difficulty
-          : DEFAULT_SETTINGS.difficulty,
+          : initialDefaults.difficulty,
       graphicsQuality:
         parsed.graphicsQuality === 'low' ||
         parsed.graphicsQuality === 'medium' ||
         parsed.graphicsQuality === 'high'
           ? parsed.graphicsQuality
-          : DEFAULT_SETTINGS.graphicsQuality,
+          : initialDefaults.graphicsQuality,
       themeMode: parsed.themeMode === 'day' || parsed.themeMode === 'night' ? parsed.themeMode : 'night',
       grammarCategory: VALID_GRAMMAR_SET.has(parsed.grammarCategory)
         ? parsed.grammarCategory
-        : DEFAULT_SETTINGS.grammarCategory,
+        : initialDefaults.grammarCategory,
     };
   } catch {
-    return DEFAULT_SETTINGS;
+    return initialDefaults;
   }
 }
 

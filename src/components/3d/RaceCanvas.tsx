@@ -7,7 +7,6 @@ import { loadExternalCarModel } from './externalCarModels';
 import {
   createAsphaltNormalTexture,
   createAsphaltRoughnessTexture,
-  createCatchFenceTexture,
   createCheckeredTexture,
   createContactShadowTexture,
   createDayCloudsGroup,
@@ -15,7 +14,6 @@ import {
   createDaySkyDome,
   createDistanceMarkerTexture,
   createGlowSpriteTexture,
-  createGrandstandTexture,
   createGrassTexture,
   createGravelTexture,
   createMoodyDaylightEnvTexture,
@@ -220,13 +218,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       antialias: graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
-    const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.35);
+    const dpr = Math.min(
+      window.devicePixelRatio || 1,
+      graphicsQuality === 'high' ? 2 : graphicsQuality === 'medium' ? 1.3 : 1,
+    );
 
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isDay ? 1.06 : 1.16;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = graphicsQuality !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
@@ -260,6 +261,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     if (isDay) {
       const cloudCount =
         graphicsQuality === 'low'
+          ? 10
+          : graphicsQuality === 'medium'
           ? Math.min(20, Math.max(10, Math.round(trackLength / 200)))
           : Math.min(36, Math.max(18, Math.round(trackLength / 110)));
       const clouds = createDayCloudsGroup(cloudCount, 140, -30, trackLength + 200, 48, 92);
@@ -277,23 +280,27 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
     const sunDir = new THREE.DirectionalLight(isDay ? 0xfff3d6 : 0xffe4c4, isDay ? 2.5 : 2.35);
     sunDir.position.set(26, 32, 26);
-    sunDir.castShadow = true;
-    const shadowRes = graphicsQuality === 'low' ? 1024 : 2048;
-    sunDir.shadow.mapSize.set(shadowRes, shadowRes);
-    sunDir.shadow.camera.near = 2;
-    sunDir.shadow.camera.far = 115;
-    sunDir.shadow.camera.left = -13;
-    sunDir.shadow.camera.right = 13;
-    sunDir.shadow.camera.top = 56;
-    sunDir.shadow.camera.bottom = -14;
-    sunDir.shadow.bias = -0.00035;
-    sunDir.shadow.normalBias = 0.018;
+    if (graphicsQuality !== 'low') {
+      sunDir.castShadow = true;
+      const shadowRes = graphicsQuality === 'high' ? 2048 : 1024;
+      sunDir.shadow.mapSize.set(shadowRes, shadowRes);
+      sunDir.shadow.camera.near = 2;
+      sunDir.shadow.camera.far = 115;
+      sunDir.shadow.camera.left = -13;
+      sunDir.shadow.camera.right = 13;
+      sunDir.shadow.camera.top = 56;
+      sunDir.shadow.camera.bottom = -14;
+      sunDir.shadow.bias = -0.00035;
+      sunDir.shadow.normalBias = 0.018;
+    }
     scene.add(sunDir);
     scene.add(sunDir.target);
 
-    const rimFill = new THREE.DirectionalLight(isDay ? 0xbae6fd : 0x8ab0d8, 0.58);
-    rimFill.position.set(-22, 16, -18);
-    scene.add(rimFill);
+    if (graphicsQuality !== 'low') {
+      const rimFill = new THREE.DirectionalLight(isDay ? 0xbae6fd : 0x8ab0d8, 0.58);
+      rimFill.position.set(-22, 16, -18);
+      scene.add(rimFill);
+    }
 
     // 7. Track Surface, Textured Grass Terrain, Gravel Runoff, Curbs & Armco Barriers
     const trackTotalLen = trackLength + 180;
@@ -304,30 +311,35 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     grassTex.repeat.set(34, Math.max(20, Math.round(trackTotalLen / 16)));
     const terrainGeo = new THREE.PlaneGeometry(560, trackTotalLen + 260);
     terrainGeo.rotateX(-Math.PI / 2);
-    const terrainMat = new THREE.MeshStandardMaterial({
-      map: grassTex,
-      roughness: 0.94,
-      metalness: 0.02,
-      envMapIntensity: 0.25,
-    });
+    const isLowGfx = graphicsQuality === 'low';
+    const terrainMat = isLowGfx
+      ? new THREE.MeshLambertMaterial({ map: grassTex })
+      : new THREE.MeshStandardMaterial({
+          map: grassTex,
+          roughness: 0.94,
+          metalness: 0.02,
+          envMapIntensity: 0.25,
+        });
     const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.position.set(0, -0.04, trackCenterZ);
-    terrain.receiveShadow = true;
+    terrain.receiveShadow = !isLowGfx;
     scene.add(terrain);
     disposables.push(grassTex, terrainGeo, terrainMat);
 
     // Paved outer trackside tarmac aprons & gravel runoff shoulders flanking both curbs
     const apronGeo = new THREE.PlaneGeometry(0.85, trackTotalLen);
     apronGeo.rotateX(-Math.PI / 2);
-    const apronMat = new THREE.MeshStandardMaterial({
-      color: isDay ? 0x333c4a : 0x212733,
-      roughness: 0.78,
-      metalness: 0.06,
-    });
+    const apronMat = isLowGfx
+      ? new THREE.MeshLambertMaterial({ color: isDay ? 0x333c4a : 0x212733 })
+      : new THREE.MeshStandardMaterial({
+          color: isDay ? 0x333c4a : 0x212733,
+          roughness: 0.78,
+          metalness: 0.06,
+        });
     [-10.05, 10.05].forEach((x) => {
       const apron = new THREE.Mesh(apronGeo, apronMat);
       apron.position.set(x, -0.006, trackCenterZ);
-      apron.receiveShadow = true;
+      apron.receiveShadow = !isLowGfx;
       scene.add(apron);
     });
     disposables.push(apronGeo, apronMat);
@@ -336,59 +348,69 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     gravelTex.repeat.set(1, Math.max(28, Math.round(trackTotalLen / 8)));
     const gravelGeo = new THREE.PlaneGeometry(1.45, trackTotalLen);
     gravelGeo.rotateX(-Math.PI / 2);
-    const gravelMat = new THREE.MeshStandardMaterial({
-      map: gravelTex,
-      roughness: 0.92,
-      metalness: 0.04,
-      envMapIntensity: 0.25,
-    });
+    const gravelMat = isLowGfx
+      ? new THREE.MeshLambertMaterial({ map: gravelTex })
+      : new THREE.MeshStandardMaterial({
+          map: gravelTex,
+          roughness: 0.92,
+          metalness: 0.04,
+          envMapIntensity: 0.25,
+        });
     [-11.05, 11.05].forEach((x) => {
       const gravel = new THREE.Mesh(gravelGeo, gravelMat);
       gravel.position.set(x, -0.015, trackCenterZ);
-      gravel.receiveShadow = true;
+      gravel.receiveShadow = !isLowGfx;
       scene.add(gravel);
     });
     disposables.push(gravelTex, gravelGeo, gravelMat);
 
-    // High-Res 1024x1024 Asphalt with Smoothed Mipmapped Normal Map & Lane-Groove Roughness Map
+    // High-Res 1024x1024 Asphalt (full normal+roughness PBR on medium/high; fast Lambert on low)
     const asphaltTex = createRaceAsphaltTexture(isDay);
-    const asphaltNormalTex = createAsphaltNormalTexture();
-    const asphaltRoughTex = createAsphaltRoughnessTexture();
     const asphaltRepeatZ = Math.max(18, Math.round(trackTotalLen / 18));
     asphaltTex.repeat.set(1, asphaltRepeatZ);
-    asphaltRoughTex.repeat.set(1, asphaltRepeatZ);
-    asphaltNormalTex.repeat.set(3, Math.max(36, Math.round(trackTotalLen / 6)));
 
     const trackGeo = new THREE.PlaneGeometry(17.8, trackTotalLen);
     trackGeo.rotateX(-Math.PI / 2);
-    const trackMat = new THREE.MeshStandardMaterial({
-      map: asphaltTex,
-      normalMap: asphaltNormalTex,
-      normalScale: new THREE.Vector2(0.2, 0.2),
-      roughnessMap: asphaltRoughTex,
-      roughness: 0.56,
-      metalness: 0.1,
-      envMapIntensity: 1.05,
-    });
+    let trackMat: THREE.Material;
+    if (isLowGfx) {
+      trackMat = new THREE.MeshLambertMaterial({ map: asphaltTex });
+    } else {
+      const asphaltNormalTex = createAsphaltNormalTexture();
+      const asphaltRoughTex = createAsphaltRoughnessTexture();
+      asphaltRoughTex.repeat.set(1, asphaltRepeatZ);
+      asphaltNormalTex.repeat.set(3, Math.max(36, Math.round(trackTotalLen / 6)));
+      trackMat = new THREE.MeshStandardMaterial({
+        map: asphaltTex,
+        normalMap: asphaltNormalTex,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        roughnessMap: asphaltRoughTex,
+        roughness: 0.72,
+        metalness: 0.04,
+        envMapIntensity: 0.62,
+      });
+      disposables.push(asphaltNormalTex, asphaltRoughTex);
+    }
     const trackMesh = new THREE.Mesh(trackGeo, trackMat);
     trackMesh.position.set(0, 0, trackCenterZ);
-    trackMesh.receiveShadow = true;
+    trackMesh.receiveShadow = !isLowGfx;
     scene.add(trackMesh);
-    disposables.push(asphaltTex, asphaltNormalTex, asphaltRoughTex, trackGeo, trackMat);
+    disposables.push(asphaltTex, trackGeo, trackMat);
 
     // Painted Rumble Curbs along both track edges
     const curbTex = createRaceCurbTexture(isDay);
     curbTex.repeat.set(1, Math.max(28, Math.round(trackTotalLen / 10)));
     const curbGeo = new THREE.BoxGeometry(0.95, 0.06, trackTotalLen);
-    const curbMat = new THREE.MeshStandardMaterial({
-      map: curbTex,
-      roughness: 0.72,
-      metalness: 0.05,
-    });
+    const curbMat = isLowGfx
+      ? new THREE.MeshLambertMaterial({ map: curbTex })
+      : new THREE.MeshStandardMaterial({
+          map: curbTex,
+          roughness: 0.72,
+          metalness: 0.05,
+        });
     [-9.25, 9.25].forEach((x) => {
       const curb = new THREE.Mesh(curbGeo, curbMat);
       curb.position.set(x, 0.022, trackCenterZ);
-      curb.receiveShadow = true;
+      curb.receiveShadow = !isLowGfx;
       scene.add(curb);
     });
     disposables.push(curbTex, curbGeo, curbMat);
@@ -481,14 +503,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(reflInst);
     disposables.push(postGeo, reflectorGeo, reflectorMat);
 
-    // 8. Checkered Start & Finish Lines, Standing-Start Grid Boxes, Gantries & Sector Bridges
-    const checkerTex = createCheckeredTexture(20, 3);
-    const checkerGeo = new THREE.PlaneGeometry(17.8, 3.2);
+    // 8. Checkered Start & Finish Lines, Standing-Start Grid Boxes & Timing Pylons
+    const checkerTex = createCheckeredTexture(20, 2);
+    const checkerGeo = new THREE.PlaneGeometry(17.8, 1.85);
     checkerGeo.rotateX(-Math.PI / 2);
-    const checkerMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.58 });
+    const checkerMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.62 });
 
     const startChecker = new THREE.Mesh(checkerGeo, checkerMat);
-    startChecker.position.set(0, 0.015, 2.5);
+    startChecker.position.set(0, 0.015, 3.8);
     startChecker.receiveShadow = true;
     scene.add(startChecker);
 
@@ -498,52 +520,32 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     scene.add(finishChecker);
     disposables.push(checkerTex, checkerGeo, checkerMat);
 
-    // Painted FIA standing-start grid U-brackets for all 5 lanes
+    // Painted FIA standing-start grid U-brackets cleanly behind the start line
     const gridBarFrontGeo = new THREE.PlaneGeometry(2.15, 0.16);
     gridBarFrontGeo.rotateX(-Math.PI / 2);
     const gridBarSideGeo = new THREE.PlaneGeometry(0.14, 1.85);
     gridBarSideGeo.rotateX(-Math.PI / 2);
     const gridMarkMat = new THREE.MeshStandardMaterial({
       color: isDay ? 0xf8fafc : 0xe2e8f0,
-      roughness: 0.6,
+      roughness: 0.64,
     });
     LANE_X.forEach((lx) => {
       const front = new THREE.Mesh(gridBarFrontGeo, gridMarkMat);
-      front.position.set(lx, 0.014, 2.35);
+      front.position.set(lx, 0.013, 1.72);
       front.receiveShadow = true;
       scene.add(front);
 
       [-1.0, 1.0].forEach((sx) => {
         const side = new THREE.Mesh(gridBarSideGeo, gridMarkMat);
-        side.position.set(lx + sx, 0.014, 1.48);
+        side.position.set(lx + sx, 0.013, 0.85);
         side.receiveShadow = true;
         scene.add(side);
       });
     });
     disposables.push(gridBarFrontGeo, gridBarSideGeo, gridMarkMat);
 
-    addTracksideTimingPylons(scene, disposables, 2.5, 0xff4d3d, isDay, true);
+    addTracksideTimingPylons(scene, disposables, 3.8, 0xff4d3d, isDay, true);
     addTracksideTimingPylons(scene, disposables, trackLength, 0xf5b942, isDay, false);
-
-    // FIA Steel Wire Catch-Fencing atop trackside concrete barriers
-    const catchFenceTex = createCatchFenceTexture();
-    catchFenceTex.repeat.set(Math.max(24, Math.round(trackTotalLen / 10)), 1);
-    const catchFenceGeo = new THREE.PlaneGeometry(trackTotalLen, 1.75);
-    catchFenceGeo.rotateY(Math.PI / 2);
-    const catchFenceMat = new THREE.MeshStandardMaterial({
-      map: catchFenceTex,
-      transparent: true,
-      alphaTest: 0.15,
-      side: THREE.DoubleSide,
-      roughness: 0.45,
-      metalness: 0.72,
-    });
-    [-11.82, 11.82].forEach((x) => {
-      const fence = new THREE.Mesh(catchFenceGeo, catchFenceMat);
-      fence.position.set(x, 1.32, trackCenterZ);
-      scene.add(fence);
-    });
-    disposables.push(catchFenceTex, catchFenceGeo, catchFenceMat);
 
     // 9. Instanced Roadside Environment (Trees, Grandstands, Track Banners, Distance Signs, Light Poles)
     // 9a. Repeating Low-Poly Trees (2-tier foliage + trunk, per-instance color variation)
@@ -674,23 +676,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       disposables.push(hutGeo, hutMat, panelGeo, panelMat);
     }
 
-    // 9b. Stepped 3D Architectural Grandstands with Tiered Seating Texture + Pit-Lane Garage Complex
+    // 9b. Stepped 3D Architectural Concrete Grandstands + Pit-Lane Garage Complex
     const standZSteps: number[] = [];
     for (let sz = 52; sz <= trackLength - 12; sz += 128) {
       standZSteps.push(sz);
     }
     if (standZSteps.length > 0) {
       const standCount = standZSteps.length * 2;
-      const standTex = createGrandstandTexture(isDay);
       const lowerTierGeo = new THREE.BoxGeometry(3.6, 1.8, 28);
       const upperTierGeo = new THREE.BoxGeometry(3.4, 3.6, 28);
       const tierMat = new THREE.MeshStandardMaterial({
-        map: standTex,
-        color: isDay ? 0xe2e8f0 : 0xcbd5e1,
-        roughness: 0.84,
-        metalness: 0.14,
+        color: isDay ? 0x475569 : 0x222936,
+        roughness: 0.86,
+        metalness: 0.12,
       });
-      disposables.push(standTex);
       const standRoofGeo = new THREE.BoxGeometry(8.2, 0.32, 29);
       const standRoofMat = new THREE.MeshStandardMaterial({
         color: isDay ? 0x1e293b : 0x141922,
@@ -1032,7 +1031,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     disposables.push(ridgeGeo, ridgeMat);
 
     // 10. Roadside Motion-Blur Speed Streaks (LineSegments along track shoulders)
-    const streakCount = graphicsQuality === 'low' ? 36 : 72;
+    const streakCount = graphicsQuality === 'low' ? 24 : graphicsQuality === 'medium' ? 48 : 72;
     const streakGeo = new THREE.BufferGeometry();
     const streakPos = new Float32Array(streakCount * 6);
     const streakSeeds = new Float32Array(streakCount * 3);
@@ -1149,7 +1148,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const contactMat = new THREE.MeshBasicMaterial({
       map: contactTex,
       transparent: true,
-      opacity: 0.62,
+      opacity: graphicsQuality === 'low' ? 0.78 : 0.62,
       depthWrite: false,
     });
     disposables.push(contactTex, contactGeo, contactMat);
@@ -1172,6 +1171,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           secondaryColor: racer.isPlayer ? '#F5B942' : '#475569',
           withNitroFlames: true,
           isRaceCar: true,
+          graphicsQuality,
         })
           .then((externalModel) => {
             if (isDisposed) return;
@@ -1187,6 +1187,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               withNitroFlames: true,
               withNightGroundFX: false,
               racePrototype: true,
+              graphicsQuality,
             });
             carRoot.userData.nitroFlames = fallbackMesh.userData.nitroFlames;
             carRoot.userData.taillightMat = fallbackMesh.userData.taillightMat;
@@ -1199,6 +1200,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           withNitroFlames: true,
           withNightGroundFX: false,
           racePrototype: true,
+          graphicsQuality,
         });
         carRoot.userData.nitroFlames = fallbackMesh.userData.nitroFlames;
         carRoot.userData.taillightMat = fallbackMesh.userData.taillightMat;

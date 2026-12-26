@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Cpu, Gauge, Monitor, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, Cpu, Gauge, Monitor, Moon, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
 import type { GameSettings, AIDifficulty, GraphicsQuality, ThemeMode } from '../types/game';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { saveSettings } from '../utils/storage';
+import { detectRecommendedGraphicsQuality } from '../utils/deviceTier';
 import { audio } from '../utils/audio';
 
 interface SettingsScreenProps {
@@ -18,6 +19,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const [current, setCurrent] = useState<GameSettings>(settings);
   const isDay = current.themeMode === 'day';
+  const deviceRec = useMemo(() => detectRecommendedGraphicsQuality(), []);
 
   const updateField = <K extends keyof GameSettings>(field: K, value: GameSettings[K]) => {
     audio.playClick();
@@ -205,10 +207,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* Graphics Quality Settings */}
         <div className="glass-panel rounded-3xl p-6 flex flex-col gap-4">
-          <h2 className="font-display text-base font-extrabold text-[#FF4D3D] flex items-center gap-2">
-            <Monitor className="w-5 h-5" />
-            <span>RENDER &amp; GRAPHICS QUALITY</span>
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-extrabold text-[#FF4D3D] flex items-center gap-2">
+              <Monitor className="w-5 h-5" />
+              <span>RENDER &amp; GRAPHICS QUALITY</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => updateField('graphicsQuality', deviceRec.quality)}
+              className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                isDay
+                  ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20'
+                  : 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#38BDF8] hover:bg-[#38BDF8]/20'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Auto-Detect ({deviceRec.quality.toUpperCase()})</span>
+            </button>
+          </div>
+
+          <p className={`text-xs font-mono ${isDay ? 'text-slate-600' : 'text-[#8B94AD]'}`}>
+            {deviceRec.reason}
+          </p>
 
           <div className="grid grid-cols-3 gap-3">
             {(['low', 'medium', 'high'] as GraphicsQuality[]).map((qual) => (
@@ -226,7 +246,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <span className="font-display text-sm uppercase">{qual}</span>
                 <span className={`text-[10px] font-mono font-normal mt-1 flex items-center gap-1 ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
                   <Cpu className="w-3 h-3" />
-                  {qual === 'low' ? 'Max FPS' : qual === 'medium' ? 'Balanced FX' : 'Mirror + Ultra'}
+                  {qual === 'low' ? '10K LOD • 60 FPS' : qual === 'medium' ? '35K Balanced' : 'Mirror + Ultra'}
                 </span>
               </button>
             ))}

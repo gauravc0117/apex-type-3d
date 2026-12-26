@@ -19,7 +19,7 @@ describe('11-car fleet roster', () => {
     assert.ok(styles.has('formula'));
     assert.ok(styles.has('suv'));
     const gls = VEHICLES.find((v) => v.id === 'mercedes_gls_580');
-    assert.ok(gls?.modelUrl?.endsWith('.fbx'));
+    assert.ok(gls?.modelUrl?.endsWith('.glb'));
     assert.ok(VEHICLES.every((v) => v.unlockCondition.type === 'default'));
   });
 

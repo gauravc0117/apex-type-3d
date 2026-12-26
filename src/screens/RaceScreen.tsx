@@ -295,6 +295,12 @@ export const RaceScreen: React.FC<RaceScreenProps> = ({
     audio.startEngine(playerVehicle.bodyStyle);
   };
 
+  const handleQuit = useCallback(() => {
+    audio.stopEngine();
+    audio.stopMusic();
+    onExit();
+  }, [onExit]);
+
   const playerRacer = racers.find((r) => r.isPlayer) || racers[0];
   const liveAccuracy =
     wordResults.length > 0
@@ -331,7 +337,7 @@ export const RaceScreen: React.FC<RaceScreenProps> = ({
         countdown={countdown}
         isRaceActive={isRaceActive}
         themeMode={settings.themeMode}
-        onExit={onExit}
+        onExit={handleQuit}
       />
 
       {isRaceOver && (
@@ -344,7 +350,7 @@ export const RaceScreen: React.FC<RaceScreenProps> = ({
           trackLength={TRACK_LENGTH}
           themeMode={settings.themeMode}
           onPlayAgain={handlePlayAgain}
-          onGoHome={onExit}
+          onGoHome={handleQuit}
         />
       )}
     </div>

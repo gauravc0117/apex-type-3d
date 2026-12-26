@@ -197,7 +197,7 @@ export const VEHICLES: Vehicle[] = [
     category: 'Luxury SUV',
     description: 'Custom 3D Blender-modeled full-size luxury twin-turbo V8 SUV with commanding road presence.',
     bodyStyle: 'suv',
-    modelUrl: '/models/mercedes-gls-580.fbx',
+    modelUrl: '/models/mercedes-gls-580.glb',
     primaryColor: '#E2E8F0',
     secondaryColor: '#F5B942',
     topSpeed: 124,

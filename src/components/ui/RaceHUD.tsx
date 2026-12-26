@@ -96,16 +96,16 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
       onClick={handleContainerClick}
       className="absolute inset-0 pointer-events-none flex flex-col justify-between p-3 sm:p-5 font-sans select-none z-20"
     >
-      {/* Top Telemetry Strip */}
-      <div className="pointer-events-auto flex items-center justify-between w-full max-w-6xl mx-auto gap-3">
+      {/* Top Telemetry Strip (always sharp & clickable above countdown overlay) */}
+      <div className="pointer-events-auto relative z-[60] flex flex-wrap sm:flex-nowrap items-center justify-between w-full max-w-6xl mx-auto gap-1.5 sm:gap-3">
         {/* Live Position */}
-        <div className={`${panelClass} px-4 py-2 rounded-2xl flex items-center gap-3`}>
+        <div className={`${panelClass} px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl flex items-center gap-1.5 sm:gap-3 shrink-0`}>
           <span className={`text-[10px] font-mono font-black uppercase tracking-widest ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
             POS
           </span>
           <div className="flex items-baseline gap-1">
             <span
-              className={`font-display text-2xl sm:text-3xl font-black ${
+              className={`font-display text-xl sm:text-3xl font-black ${
                 racer.position === 1
                   ? isDay
                     ? 'text-amber-500'
@@ -118,22 +118,22 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
               {racer.position}
               <span className="text-xs ml-0.5">{suffix}</span>
             </span>
-            <span className={`text-xs font-mono font-bold ${isDay ? 'text-slate-400' : 'text-[#64748B]'}`}>/ {totalRacersCount}</span>
+            <span className={`text-[10px] sm:text-xs font-mono font-bold ${isDay ? 'text-slate-400' : 'text-[#64748B]'}`}>/ {totalRacersCount}</span>
           </div>
         </div>
 
         {/* Center Speedometer + WPM + Accuracy + Timer / Dist */}
-        <div className={`${panelClass} px-5 py-2 rounded-2xl flex items-center gap-4 sm:gap-5`}>
+        <div className={`${panelClass} px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl flex items-center gap-2 sm:gap-5 min-w-0`}>
           {timeRemainingMs !== null && (
             <>
-              <div className="flex items-center gap-2">
-                <Clock className={`w-4 h-4 ${timeRemainingMs <= 15000 ? 'text-[#FF4D3D] animate-pulse' : isDay ? 'text-sky-600' : 'text-[#38BDF8]'}`} />
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Clock className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${timeRemainingMs <= 15000 ? 'text-[#FF4D3D] animate-pulse' : isDay ? 'text-sky-600' : 'text-[#38BDF8]'}`} />
                 <div className="flex flex-col">
-                  <span className={`text-[9px] font-mono font-black uppercase tracking-widest ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
+                  <span className={`hidden sm:block text-[9px] font-mono font-black uppercase tracking-widest ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
                     TIME LEFT
                   </span>
                   <span
-                    className={`font-mono font-black text-lg leading-tight ${
+                    className={`font-mono font-black text-sm sm:text-lg leading-tight ${
                       timeRemainingMs <= 15000 ? 'text-[#FF4D3D]' : isDay ? 'text-slate-900' : 'text-white'
                     }`}
                   >
@@ -141,15 +141,15 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
                   </span>
                 </div>
               </div>
-              <div className={`h-7 w-px ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`} />
+              <div className={`h-6 sm:h-7 w-px ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`} />
             </>
           )}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <Gauge className={`w-5 h-5 hidden sm:block ${isDay ? 'text-sky-600' : 'text-[#38BDF8]'}`} />
             <div className="flex flex-col">
               <div className="flex items-baseline gap-1">
                 <span
-                  className={`font-display text-xl sm:text-2xl font-black leading-none transition-colors ${
+                  className={`font-display text-lg sm:text-2xl font-black leading-none transition-colors ${
                     kmh >= 65
                       ? isDay
                         ? 'text-amber-600'
@@ -165,9 +165,9 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
                 >
                   {kmh}
                 </span>
-                <span className={`text-[10px] font-mono ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>KM/H</span>
+                <span className={`text-[9px] sm:text-[10px] font-mono ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>KM/H</span>
               </div>
-              <div className={`w-20 h-1 rounded-full overflow-hidden mt-1 ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`}>
+              <div className={`w-12 sm:w-20 h-1 rounded-full overflow-hidden mt-1 ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`}>
                 <div
                   className="h-full bg-gradient-to-r from-[#38BDF8] via-[#F5B942] to-[#FF4D3D] transition-all duration-100"
                   style={{ width: `${speedArcPct}%` }}
@@ -176,13 +176,13 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
             </div>
           </div>
 
-          <div className={`h-7 w-px ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`} />
+          <div className={`h-6 sm:h-7 w-px ${isDay ? 'bg-slate-900/12' : 'bg-white/10'}`} />
 
           <div className="flex flex-col items-center">
-            <span className={`text-[9px] font-mono font-black uppercase tracking-widest ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
+            <span className={`text-[8px] sm:text-[9px] font-mono font-black uppercase tracking-widest ${isDay ? 'text-slate-500' : 'text-[#8B94AD]'}`}>
               WPM
             </span>
-            <span className="font-mono font-black text-xl text-[#FF4D3D] leading-tight">
+            <span className="font-mono font-black text-base sm:text-xl text-[#FF4D3D] leading-tight">
               {Math.round(racer.wpm)}
             </span>
           </div>
@@ -211,7 +211,7 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
         </div>
 
         {/* Boost + Quit */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className={`hidden md:flex ${panelClass} items-center gap-1.5 px-3 py-2 rounded-2xl`}>
             <Zap className={`w-3.5 h-3.5 ${isDay ? 'text-amber-500' : 'text-[#F5B942]'}`} />
             <span className={`font-mono font-black text-xs ${isDay ? 'text-amber-600' : 'text-[#F5B942]'}`}>
@@ -220,12 +220,13 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               audio.playClick();
               onExit();
             }}
-            className={`${panelClass} btn-hover font-bold px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 cursor-pointer ${
+            className={`${panelClass} btn-hover font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl text-xs flex items-center gap-1.5 cursor-pointer shrink-0 ${
               isDay ? 'text-slate-700 hover:text-slate-900' : 'text-[#94A3B8] hover:text-white'
             }`}
           >
@@ -235,10 +236,10 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
         </div>
       </div>
 
-      {/* Countdown Overlay (3, 2, 1, GO!) */}
+      {/* Countdown Overlay (3, 2, 1, GO!) — stays beneath Quit bar and passes pointer events through */}
       {countdown !== null && (
         <div
-          className={`absolute inset-0 flex items-center justify-center backdrop-blur-sm z-50 ${
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center backdrop-blur-sm z-30 ${
             isDay ? 'bg-sky-950/35' : 'bg-[#03050d]/55'
           }`}
         >

@@ -57,9 +57,9 @@ export const CarsScreen: React.FC<CarsScreenProps> = ({
     if (idx < 0) return;
     const prev = VEHICLES[(idx - 1 + VEHICLES.length) % VEHICLES.length];
     const next = VEHICLES[(idx + 1) % VEHICLES.length];
-    if (prev?.modelUrl) preloadExternalCarModel(prev.modelUrl);
-    if (next?.modelUrl) preloadExternalCarModel(next.modelUrl);
-  }, [previewId]);
+    if (prev?.modelUrl) preloadExternalCarModel(prev.modelUrl, graphicsQuality);
+    if (next?.modelUrl) preloadExternalCarModel(next.modelUrl, graphicsQuality);
+  }, [previewId, graphicsQuality]);
 
   const filteredVehicles = useMemo(
     () =>

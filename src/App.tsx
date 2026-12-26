@@ -48,12 +48,10 @@ export function App() {
     audio.updateSettings(settings);
   }, [settings]);
 
-  // Start background menu music when on non-race screens
+  // Start background menu music on non-race screens (RaceScreen handles race music lifecycle)
   useEffect(() => {
     if (screen !== 'race') {
       audio.startMusic('menu');
-    } else {
-      audio.stopMusic();
     }
   }, [screen]);
 

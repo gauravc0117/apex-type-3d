@@ -1270,16 +1270,16 @@ export function createAsphaltRoughnessTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#c8c8c8'; // ~0.78 base roughness
+  ctx.fillStyle = '#dadada'; // ~0.85 mineral tarmac roughness
   ctx.fillRect(0, 0, size, size);
 
   const laneCenters = [0.14, 0.32, 0.5, 0.68, 0.86];
   laneCenters.forEach((lc) => {
     const x = lc * size;
     const grad = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
-    grad.addColorStop(0, 'rgba(120, 120, 120, 0)');
-    grad.addColorStop(0.5, 'rgba(72, 72, 72, 0.82)'); // smoother polished tire groove
-    grad.addColorStop(1, 'rgba(120, 120, 120, 0)');
+    grad.addColorStop(0, 'rgba(170, 170, 170, 0)');
+    grad.addColorStop(0.5, 'rgba(155, 155, 155, 0.72)'); // subtle satin tire groove without white glare streaks
+    grad.addColorStop(1, 'rgba(170, 170, 170, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(x - 16, 0, 32, size);
   });

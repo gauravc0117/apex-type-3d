@@ -95,7 +95,10 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       antialias: graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
-    const dpr = Math.min(window.devicePixelRatio || 1, graphicsQuality === 'high' ? 2 : 1.5);
+    const dpr = Math.min(
+      window.devicePixelRatio || 1,
+      graphicsQuality === 'high' ? 2 : graphicsQuality === 'medium' ? 1.3 : 1,
+    );
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -112,8 +115,8 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       : createAutomotiveEnvTexture(renderer, accentHex);
     scene.environment = envTexture;
 
-    // 5. Post-Processing Pipeline (Night uses subtle bloom; Day renders directly with crisp MSAA)
-    const useBloom = !isDay && graphicsQuality !== 'low';
+    // 5. Post-Processing Pipeline (High Night runs HDR Bloom; Low/Medium render direct for 60 FPS)
+    const useBloom = !isDay && graphicsQuality === 'high';
     const composerTarget = useBloom
       ? new THREE.WebGLRenderTarget(Math.floor(width * dpr), Math.floor(height * dpr), {
           type: THREE.HalfFloatType,
@@ -254,7 +257,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     scene.add(innerPad);
     disposables.push(innerPadGeo, innerPadMat);
 
-    if (graphicsQuality !== 'low') {
+    if (graphicsQuality === 'high') {
       const reflectorGeo = new THREE.CircleGeometry(podiumRadius, 64);
       const reflector = new Reflector(reflectorGeo, {
         clipBias: 0.003,
@@ -267,14 +270,16 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       scene.add(reflector);
       disposables.push(reflectorGeo, reflector);
     } else {
-      const simpleFloorGeo = new THREE.CircleGeometry(podiumRadius, 40);
+      const simpleFloorGeo = new THREE.CircleGeometry(podiumRadius, 48);
       const simpleFloorMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x94a3b8 : 0x070a14,
-        roughness: 0.35,
-        metalness: isDay ? 0.25 : 0.7,
+        color: isDay ? 0x94a3b8 : 0x0a0f1d,
+        roughness: graphicsQuality === 'medium' ? 0.24 : 0.4,
+        metalness: isDay ? 0.28 : 0.78,
+        envMapIntensity: graphicsQuality === 'medium' ? 0.9 : 0.5,
       });
       const simpleFloor = new THREE.Mesh(simpleFloorGeo, simpleFloorMat);
       simpleFloor.rotation.x = -Math.PI / 2;
+      simpleFloor.receiveShadow = graphicsQuality === 'medium';
       scene.add(simpleFloor);
       disposables.push(simpleFloorGeo, simpleFloorMat);
     }
@@ -287,7 +292,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     const overlayMat = new THREE.MeshBasicMaterial({
       map: floorTex,
       transparent: true,
-      opacity: graphicsQuality !== 'low' ? (isDay ? 0.8 : 0.76) : 0.94,
+      opacity: graphicsQuality === 'high' ? (isDay ? 0.8 : 0.76) : 0.92,
       depthWrite: false,
     });
     const overlayFloor = new THREE.Mesh(overlayGeo, overlayMat);
@@ -461,7 +466,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
 
       // Panoramic Distant City Skyline (Sunlit Curtain-Wall Glass Towers vs Illuminated Night Skyline)
       const skyTex = isDay ? createDaySkyscraperTexture() : createSkyscraperTexture();
-      const bldgCount = graphicsQuality === 'low' ? 20 : 34;
+      const bldgCount = graphicsQuality === 'low' ? 14 : graphicsQuality === 'medium' ? 24 : 34;
       const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
       const bldgMat = isDay
         ? new THREE.MeshStandardMaterial({ map: skyTex, roughness: 0.36, metalness: 0.32, envMapIntensity: 0.5 })
@@ -557,6 +562,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       loadExternalCarModel(vehicle.modelUrl, {
         primaryColor: locked ? '#272c3a' : vehicle.primaryColor,
         secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
+        graphicsQuality,
       })
         .then((externalModel) => {
           if (isDisposed) return;
@@ -570,6 +576,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
               secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
               withNitroFlames: false,
               withNightGroundFX: false,
+              graphicsQuality,
             }),
           );
         });
@@ -580,6 +587,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
           secondaryColor: locked ? '#475569' : vehicle.secondaryColor,
           withNitroFlames: false,
           withNightGroundFX: false,
+          graphicsQuality,
         }),
       );
     }
@@ -603,7 +611,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
 
     // 12. Subtle Floating Atmospheric Embers (Night only)
     let pGeo: THREE.BufferGeometry | null = null;
-    const particleCount = isDay ? 0 : graphicsQuality === 'low' ? 24 : 64;
+    const particleCount = isDay || graphicsQuality === 'low' ? 0 : graphicsQuality === 'medium' ? 24 : 64;
     const speeds = new Float32Array(particleCount);
     if (particleCount > 0) {
       const particleTex = createGlowSpriteTexture();
