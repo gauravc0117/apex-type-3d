@@ -122,26 +122,104 @@ body {
 /* UI Transitions */
 .btn-hover {
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.22s ease,
     border-color 0.22s ease,
-    box-shadow 0.22s ease;
+    box-shadow 0.24s ease;
 }
 .btn-hover:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
 }
 .btn-hover:active {
-  transform: translateY(0) scale(0.985);
+  transform: translateY(1px) scale(0.975);
 }
 
-/* CTA Light Shimmer */
+/* Interactive Top-Nav & Cockpit Button Shine + Laser Underline */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease,
+    box-shadow 0.26s ease,
+    background-color 0.24s ease,
+    filter 0.22s ease;
+}
+
+.btn-shine::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  transform: translateX(-160%) skewX(-20deg);
+  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-shine:hover {
+  transform: translateY(-2.5px);
+}
+
+.btn-shine:hover::before {
+  transform: translateX(280%) skewX(-20deg);
+}
+
+.btn-shine:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.nav-laser::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0;
+  transform: scaleX(0.2);
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.nav-laser:hover::after {
+  opacity: 0.9;
+  transform: scaleX(1);
+}
+
+/* Primary Launch CTA Shimmer + Nitro Halo */
 @keyframes shimmerSweep {
   0% {
     transform: translateX(-140%) skewX(-22deg);
   }
   100% {
     transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@keyframes launchHalo {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 30px rgba(255, 61, 46, 0.38),
+      0 0 0 0 rgba(255, 77, 61, 0.38),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 14px 40px rgba(255, 61, 46, 0.58),
+      0 0 22px 2px rgba(245, 185, 66, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
   }
 }
 
@@ -157,10 +235,78 @@ body {
   left: 0;
   width: 42%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
-  animation: shimmerSweep 3.4s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  animation: shimmerSweep 3.2s ease-in-out infinite;
   pointer-events: none;
 }
+
+.btn-launch-cta {
+  position: relative;
+  overflow: hidden;
+  animation: launchHalo 2.6s ease-in-out infinite;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.22s ease,
+    box-shadow 0.26s ease;
+}
+
+.btn-launch-cta:hover {
+  transform: translateY(-3px) scale(1.022);
+  filter: brightness(1.09);
+  box-shadow:
+    0 18px 46px rgba(255, 61, 46, 0.65),
+    0 0 28px rgba(245, 185, 66, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+.btn-launch-cta:active {
+  transform: translateY(1px) scale(0.975);
+}
+
+/* Telemetry Bar & Equalizer Micro-Animations */
+@keyframes barGlint {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.telemetry-bar-fill {
+  position: relative;
+  overflow: hidden;
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.telemetry-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: barGlint 2.9s ease-in-out infinite;
+}
+
+@keyframes eqPulse1 {
+  0%, 100% { transform: scaleY(0.42); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes eqPulse2 {
+  0%, 100% { transform: scaleY(0.95); }
+  50% { transform: scaleY(0.36); }
+}
+
+@keyframes eqPulse3 {
+  0%, 100% { transform: scaleY(0.55); }
+  45% { transform: scaleY(0.95); }
+  75% { transform: scaleY(0.35); }
+}
+
+.eq-bar-1 { transform-origin: bottom; animation: eqPulse1 0.85s ease-in-out infinite; }
+.eq-bar-2 { transform-origin: bottom; animation: eqPulse2 0.72s ease-in-out infinite; }
+.eq-bar-3 { transform-origin: bottom; animation: eqPulse3 0.96s ease-in-out infinite; }
 
 /* Animations */
 @keyframes fadeIn {
@@ -183,6 +329,17 @@ body {
   }
 }
 
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes pulseGlow {
   0%,
   100% {
@@ -190,6 +347,16 @@ body {
   }
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
   }
 }
 
@@ -201,6 +368,38 @@ body {
   animation: slideUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.animate-slideDown {
+  animation: slideDown 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slideUp-d1 {
+  animation: slideUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.animate-slideUp-d2 {
+  animation: slideUp 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
 .animate-pulse-glow {
   animation: pulseGlow 2.4s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-shimmer::after,
+  .btn-launch-cta,
+  .telemetry-bar-fill::after,
+  .eq-bar-1,
+  .eq-bar-2,
+  .eq-bar-3,
+  .animate-float-slow,
+  .animate-pulse-glow {
+    animation: none !important;
+  }
+  .btn-shine::before {
+    transition: none !important;
+  }
 }
