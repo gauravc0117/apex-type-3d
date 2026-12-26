@@ -347,51 +347,73 @@ export function createCurbTexture(): THREE.CanvasTexture {
  * Procedural night city skyscraper texture with crisp fine office windows.
  */
 export function createSkyscraperTexture(): THREE.CanvasTexture {
-  const w = 128;
-  const h = 256;
+  const w = 256;
+  const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#040711';
+  const facadeGrad = ctx.createLinearGradient(0, 0, 0, h);
+  facadeGrad.addColorStop(0, '#091020');
+  facadeGrad.addColorStop(0.5, '#060a15');
+  facadeGrad.addColorStop(1, '#03050c');
+  ctx.fillStyle = facadeGrad;
   ctx.fillRect(0, 0, w, h);
 
-  const cols = 12;
-  const rows = 28;
-  const padX = 3;
-  const padY = 3.5;
-  const winW = (w - padX * (cols + 1)) / cols;
-  const winH = (h - padY * (rows + 1)) / rows;
+  let seed = 9042;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
 
-  for (let r = 0; r < rows; r++) {
+  // Floor-by-floor office curtain wall bands
+  const floors = 42;
+  const floorH = h / floors;
+  const cols = 18;
+  const winW = w / cols;
+
+  for (let r = 1; r < floors; r++) {
+    const y = r * floorH;
+    // Spandrel concrete/steel horizontal band
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(0, y, w, floorH * 0.34);
+
+    // Subtle open-plan illuminated floor strips
+    const floorActive = rand() < 0.45;
     for (let c = 0; c < cols; c++) {
-      const litChance = Math.random();
-      if (litChance < 0.26) {
-        const pick = Math.random();
-        if (pick < 0.48) ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
-        else if (pick < 0.82) ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
-        else ctx.fillStyle = 'rgba(244, 114, 182, 0.36)';
+      const x = c * winW;
+      const lit = floorActive ? rand() < 0.42 : rand() < 0.14;
+      if (lit) {
+        const tone = rand();
+        ctx.fillStyle =
+          tone < 0.56
+            ? 'rgba(255, 214, 150, 0.55)'
+            : tone < 0.88
+            ? 'rgba(147, 197, 253, 0.46)'
+            : 'rgba(253, 186, 116, 0.42)';
       } else {
-        ctx.fillStyle = 'rgba(12, 18, 34, 0.72)';
+        ctx.fillStyle = 'rgba(18, 28, 48, 0.65)';
       }
-      ctx.fillRect(
-        padX + c * (winW + padX),
-        padY + r * (winH + padY),
-        winW,
-        winH,
-      );
+      ctx.fillRect(x + 1.5, y + floorH * 0.38, winW - 3, floorH * 0.54);
     }
   }
 
-  // Subtle cyan rooftop trim
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-  ctx.fillRect(0, 0, w, 3);
+  // Vertical structural mullions
+  ctx.fillStyle = 'rgba(4, 7, 14, 0.8)';
+  for (let c = 0; c < cols; c += 3) {
+    ctx.fillRect(c * winW, 0, 2, h);
+  }
+
+  // Subtle architectural crown parapet
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.fillRect(0, 0, w, 4);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -550,46 +572,66 @@ export function createMidnightSkyDome(): THREE.Mesh {
 }
 
 /**
- * Generates a bright sunlit sky & studio reflection map for Day Mode cars.
+ * Generates a natural sunlit outdoor sky, horizon haze & dark asphalt ground reflection map
+ * for Day Mode cars so clearcoat paint retains deep contrast instead of clipping bright pink.
  */
 export function createDayEnvTexture(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x6fb1f7);
+  envScene.background = new THREE.Color(0x74a9e6);
 
-  // Bright sky dome zenith
+  // Sky zenith
   const zenith = new THREE.Mesh(
-    new THREE.SphereGeometry(18, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    new THREE.SphereGeometry(18, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.65, 1.05, 1.65),
+      color: new THREE.Color(0.35, 0.62, 1.05),
       side: THREE.BackSide,
     }),
   );
   envScene.add(zenith);
 
-  // Warm sunlit horizon band
-  const horizonBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(18, 18, 4.5, 24, 1, true),
+  // Dark asphalt ground dome underneath for authentic automotive door/fender horizon reflection
+  const groundDome = new THREE.Mesh(
+    new THREE.SphereGeometry(18, 18, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.25, 1.28, 1.35),
+      color: new THREE.Color(0.11, 0.13, 0.16),
       side: THREE.BackSide,
     }),
   );
-  horizonBand.position.y = 1.2;
+  envScene.add(groundDome);
+
+  // Warm crisp horizon bounce band
+  const horizonBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(17.5, 17.5, 3.6, 24, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.92, 0.96, 1.04),
+      side: THREE.BackSide,
+    }),
+  );
+  horizonBand.position.y = 1.0;
   envScene.add(horizonBand);
 
-  // Soft overhead skylight reflection strips for crisp car paint highlights
-  const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.48, 1.52) });
-  [-3.2, 3.2].forEach((x) => {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 22), stripMat);
-    strip.position.set(x, 10, 0);
+  // Crisp solar specular highlight patch
+  const sunPatch = new THREE.Mesh(
+    new THREE.CircleGeometry(3.4, 20),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.45, 2.1) }),
+  );
+  sunPatch.position.set(9, 10, 10);
+  sunPatch.lookAt(0, 0, 0);
+  envScene.add(sunPatch);
+
+  // Soft overhead skylight reflection strips
+  const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 1.12, 1.2) });
+  [-3.4, 3.4].forEach((x) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 20), stripMat);
+    strip.position.set(x, 10.5, 0);
     strip.rotation.x = Math.PI / 2;
     envScene.add(strip);
   });
 
-  const rt = pmrem.fromScene(envScene, 0.04);
+  const rt = pmrem.fromScene(envScene, 0.036);
   pmrem.dispose();
   return rt.texture;
 }
@@ -774,47 +816,67 @@ export function createDayCurbTexture(): THREE.CanvasTexture {
  * Architectural sunlit glass-and-steel downtown skyscraper facade for Day Mode.
  */
 export function createDaySkyscraperTexture(): THREE.CanvasTexture {
-  const w = 128;
-  const h = 256;
+  const w = 256;
+  const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#475569';
+  const glassBase = ctx.createLinearGradient(0, 0, 0, h);
+  glassBase.addColorStop(0, '#5a7ea6');
+  glassBase.addColorStop(0.45, '#3b5878');
+  glassBase.addColorStop(1, '#26364a');
+  ctx.fillStyle = glassBase;
   ctx.fillRect(0, 0, w, h);
 
-  const cols = 10;
-  const rows = 24;
-  const padX = 3;
-  const padY = 4;
-  const winW = (w - padX * (cols + 1)) / cols;
-  const winH = (h - padY * (rows + 1)) / rows;
+  let seed = 4188;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
 
-  for (let r = 0; r < rows; r++) {
+  // Architectural curtain-wall floors with delicate glass reflection variance
+  const floors = 44;
+  const floorH = h / floors;
+  const cols = 18;
+  const winW = w / cols;
+
+  for (let r = 1; r < floors; r++) {
+    const y = r * floorH;
+    // Aluminum / concrete spandrel band
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, y, w, floorH * 0.32);
+
+    const skyTint = 1 - r / floors;
     for (let c = 0; c < cols; c++) {
-      const skyReflect = Math.random();
-      if (skyReflect < 0.35) ctx.fillStyle = '#93c5fd';
-      else if (skyReflect < 0.72) ctx.fillStyle = '#60a5fa';
-      else if (skyReflect < 0.88) ctx.fillStyle = '#dbeafe';
-      else ctx.fillStyle = '#334155';
-
-      ctx.fillRect(
-        padX + c * (winW + padX),
-        padY + r * (winH + padY),
-        winW,
-        winH,
-      );
+      const x = c * winW;
+      const v = rand();
+      if (v < 0.32) {
+        ctx.fillStyle = `rgba(191, 219, 254, ${0.28 + skyTint * 0.25})`;
+      } else if (v < 0.68) {
+        ctx.fillStyle = `rgba(147, 197, 253, ${0.2 + skyTint * 0.22})`;
+      } else {
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
+      }
+      ctx.fillRect(x + 1.5, y + floorH * 0.35, winW - 3, floorH * 0.58);
     }
   }
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(0, 0, w, 4);
+  // Subtle vertical structural ribs
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+  for (let c = 0; c < cols; c += 3) {
+    ctx.fillRect(c * winW, 0, 2, h);
+  }
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 0, w, 5);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   return tex;
 }
 

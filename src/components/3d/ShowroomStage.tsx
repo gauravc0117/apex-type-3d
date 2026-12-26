@@ -37,19 +37,11 @@ export interface ShowroomStageProps {
   className?: string;
 }
 
-interface CityTrafficStreak {
-  mesh: THREE.Mesh;
-  laneOffset: number;
-  speed: number;
-  pos: number;
-  dir: 1 | -1;
-}
-
 /**
- * Night-mode AAA Automotive Showroom:
- * - Hero variant: elevated midnight rooftop/overlook turntable with real-time Reflector mirror,
- *   panoramic glowing city skyline, and animated night highway traffic streaks.
- * - Garage variant: sleek midnight pit-bay turntable with 360° orbit + zoom inspection.
+ * Automotive Showroom Stage:
+ * - Hero variant: architectural motorsport paddock turntable with real-time Reflector mirror,
+ *   continuous outer tarmac apron, layered horizon ridges, and atmospheric skyline.
+ * - Garage variant: sleek pit-bay turntable with 360° orbit + zoom inspection.
  */
 export const ShowroomStage: React.FC<ShowroomStageProps> = ({
   vehicle,
@@ -107,7 +99,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isDay ? 1.0 : 1.04;
+    renderer.toneMappingExposure = isDay ? 0.96 : 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = graphicsQuality !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -146,12 +138,12 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     const disposables: Array<{ dispose: () => void }> = [envTexture];
     if (composerTarget) disposables.push(composerTarget);
 
-    // 6. Lighting (Night Studio vs Sunlit Afternoon)
+    // 6. Lighting (Night Studio vs Natural Sunlit Afternoon)
     if (isDay) {
-      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x475569, variant === 'garage' ? 1.05 : 0.92);
+      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x334155, variant === 'garage' ? 0.78 : 0.7);
       scene.add(hemi);
 
-      const sunLight = new THREE.DirectionalLight(0xfff4dc, 2.0);
+      const sunLight = new THREE.DirectionalLight(0xfff4e0, variant === 'garage' ? 1.75 : 1.65);
       sunLight.position.set(8, 13, 9);
       sunLight.target.position.set(0, 0.5, 0);
       if (graphicsQuality !== 'low') {
@@ -169,7 +161,7 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       scene.add(sunLight);
       scene.add(sunLight.target);
 
-      const skyBounce = new THREE.DirectionalLight(0xbae6fd, 0.85);
+      const skyBounce = new THREE.DirectionalLight(0xbae6fd, 0.45);
       skyBounce.position.set(-7, 5, -6);
       scene.add(skyBounce);
     } else {
@@ -338,9 +330,23 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     }
     disposables.push(innerRingGeo, innerRingMat, outerRingGeo, outerRingMat, arcMat);
 
-    // 10. City Life Race Background (Hero) OR Architectural Pit-Bay (Garage)
-    const trafficStreaks: CityTrafficStreak[] = [];
+    // 10. Expansive Paddock Overlook & Atmospheric Skyline (Hero) OR Architectural Pit-Bay (Garage)
     const beacons: THREE.Mesh[] = [];
+
+    // Grounded outer architectural paddock apron so the turntable sits on real terrain instead of void
+    const apronGeo = new THREE.CircleGeometry(variant === 'hero' ? 180 : 48, 64);
+    apronGeo.rotateX(-Math.PI / 2);
+    const apronMat = new THREE.MeshStandardMaterial({
+      color: isDay ? 0x475569 : 0x050812,
+      roughness: isDay ? 0.82 : 0.72,
+      metalness: isDay ? 0.08 : 0.28,
+      envMapIntensity: isDay ? 0.35 : 0.45,
+    });
+    const apronMesh = new THREE.Mesh(apronGeo, apronMat);
+    apronMesh.position.y = -0.285;
+    apronMesh.receiveShadow = true;
+    scene.add(apronMesh);
+    disposables.push(apronGeo, apronMat);
 
     if (variant === 'hero') {
       const terraceRimGeo = new THREE.RingGeometry(podiumRadius - 0.08, podiumRadius + 0.08, 64);
@@ -367,7 +373,26 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
       const diodeAmberMat = new THREE.MeshBasicMaterial({
         color: isDay ? new THREE.Color(0.95, 0.55, 0.1) : new THREE.Color(1.05, 0.65, 0.2),
       });
-      disposables.push(bollardGeo, bollardMat, diodeGeo, diodeCyanMat, diodeAmberMat);
+      const poolTex = createGlowSpriteTexture();
+      const poolGeo = new THREE.PlaneGeometry(1.8, 1.8);
+      poolGeo.rotateX(-Math.PI / 2);
+      const poolCyanMat = new THREE.MeshBasicMaterial({
+        map: poolTex,
+        color: new THREE.Color(0.22, 0.72, 1.0),
+        transparent: true,
+        opacity: isDay ? 0.12 : 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const poolAmberMat = new THREE.MeshBasicMaterial({
+        map: poolTex,
+        color: new THREE.Color(1.0, 0.55, 0.2),
+        transparent: true,
+        opacity: isDay ? 0.12 : 0.26,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      disposables.push(bollardGeo, bollardMat, diodeGeo, diodeCyanMat, diodeAmberMat, poolTex, poolGeo, poolCyanMat, poolAmberMat);
 
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
@@ -377,135 +402,104 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
         post.position.set(bx, 0.11, bz);
         scene.add(post);
 
-        const diode = new THREE.Mesh(diodeGeo, i % 3 === 0 ? diodeAmberMat : diodeCyanMat);
+        const isAmber = i % 3 === 0;
+        const diode = new THREE.Mesh(diodeGeo, isAmber ? diodeAmberMat : diodeCyanMat);
         diode.position.set(bx, 0.23, bz);
         scene.add(diode);
+
+        const lightPool = new THREE.Mesh(poolGeo, isAmber ? poolAmberMat : poolCyanMat);
+        lightPool.position.set(bx, -0.275, bz);
+        scene.add(lightPool);
       }
 
       const mistTex = isDay ? createDayHorizonMistTexture() : createHorizonMistTexture();
-      const mistGeo = new THREE.CylinderGeometry(36, 36, 15, 32, 1, true);
+      const mistGeo = new THREE.CylinderGeometry(58, 58, 22, 36, 1, true);
       const mistMat = new THREE.MeshBasicMaterial({
         map: mistTex,
         transparent: true,
-        opacity: isDay ? 0.72 : 0.65,
+        opacity: isDay ? 0.78 : 0.68,
         side: THREE.BackSide,
         depthWrite: false,
       });
       const mistCyl = new THREE.Mesh(mistGeo, mistMat);
-      mistCyl.position.y = 3.5;
+      mistCyl.position.y = 6.5;
       scene.add(mistCyl);
       disposables.push(mistTex, mistGeo, mistMat);
 
       // Sun (Day) or Moon (Night)
-      const celestialGeo = new THREE.SphereGeometry(isDay ? 3.2 : 2.6, 24, 24);
+      const celestialGeo = new THREE.SphereGeometry(isDay ? 3.4 : 2.6, 24, 24);
       const celestialMat = new THREE.MeshBasicMaterial({
-        color: isDay ? new THREE.Color(1.0, 0.96, 0.82) : new THREE.Color(1.05, 1.15, 1.38),
+        color: isDay ? new THREE.Color(1.0, 0.96, 0.84) : new THREE.Color(1.05, 1.15, 1.38),
       });
       const celestial = new THREE.Mesh(celestialGeo, celestialMat);
-      celestial.position.set(42, isDay ? 14 : 11.5, -62);
+      celestial.position.set(54, isDay ? 18 : 14.5, -88);
       scene.add(celestial);
       disposables.push(celestialGeo, celestialMat);
 
-      // Panoramic City Skyline (Sunlit Glass Towers in Day vs Illuminated Windows at Night)
+      // Distant Atmospheric Horizon Mountain Silhouette Ring
+      const mtnCount = 16;
+      const mtnGeo = new THREE.SphereGeometry(28, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      const mtnMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0x6482a3 : 0x0b1224,
+        roughness: 0.96,
+        metalness: 0.0,
+      });
+      const mtnInst = new THREE.InstancedMesh(mtnGeo, mtnMat, mtnCount);
+      const mtnDummy = new THREE.Object3D();
+      for (let i = 0; i < mtnCount; i++) {
+        const a = (i / mtnCount) * Math.PI * 2;
+        const dist = 148 + (i % 3) * 14;
+        const sc = 0.9 + ((i * 5) % 4) * 0.25;
+        mtnDummy.position.set(Math.cos(a) * dist, -4, Math.sin(a) * dist);
+        mtnDummy.scale.set(sc * 1.4, sc * 0.62, sc * 1.2);
+        mtnDummy.rotation.set(0, -a, 0);
+        mtnDummy.updateMatrix();
+        mtnInst.setMatrixAt(i, mtnDummy.matrix);
+      }
+      scene.add(mtnInst);
+      disposables.push(mtnGeo, mtnMat);
+
+      // Panoramic Distant City Skyline (Sunlit Curtain-Wall Glass Towers vs Illuminated Night Skyline)
       const skyTex = isDay ? createDaySkyscraperTexture() : createSkyscraperTexture();
-      const bldgCount = graphicsQuality === 'low' ? 18 : 30;
+      const bldgCount = graphicsQuality === 'low' ? 20 : 34;
       const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
       const bldgMat = isDay
-        ? new THREE.MeshStandardMaterial({ map: skyTex, roughness: 0.35, metalness: 0.35 })
-        : new THREE.MeshBasicMaterial({ map: skyTex, color: 0x7c8ca6 });
+        ? new THREE.MeshStandardMaterial({ map: skyTex, roughness: 0.36, metalness: 0.32, envMapIntensity: 0.5 })
+        : new THREE.MeshBasicMaterial({ map: skyTex, color: 0x8ea0ba });
       const bldgInst = new THREE.InstancedMesh(bldgGeo, bldgMat, bldgCount);
 
-      const beaconGeo = new THREE.SphereGeometry(0.18, 8, 8);
+      const beaconGeo = new THREE.SphereGeometry(0.24, 8, 8);
       const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.22, 0.22) });
       const dummy = new THREE.Object3D();
 
       const centerAngle = -0.82;
-      const arcSpan = Math.PI * 1.15;
+      const arcSpan = Math.PI * 1.45;
 
       for (let i = 0; i < bldgCount; i++) {
         const a = centerAngle - arcSpan / 2 + (i / (bldgCount - 1)) * arcSpan;
-        const dist = 44 + ((i * 19) % 44);
+        const dist = 76 + ((i * 23) % 58);
         const bx = Math.cos(a) * dist;
         const bz = Math.sin(a) * dist;
-        const bw = 5.0 + ((i * 7) % 6);
-        const bh = 20 + ((i * 13) % 36);
-        const baseBottom = -12;
+        const bw = 6.2 + ((i * 7) % 8);
+        const bd = 6.2 + ((i * 11) % 7);
+        const bh = 22 + ((i * 17) % 44);
+        const baseBottom = -8;
 
         dummy.position.set(bx, baseBottom + bh / 2, bz);
-        dummy.scale.set(bw, bh, bw);
+        dummy.scale.set(bw, bh, bd);
         dummy.rotation.set(0, -a, 0);
         dummy.updateMatrix();
         bldgInst.setMatrixAt(i, dummy.matrix);
 
         if (!isDay && i % 4 === 0) {
           const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-          beacon.position.set(bx, baseBottom + bh + 0.35, bz);
+          beacon.position.set(bx, baseBottom + bh + 0.45, bz);
           scene.add(beacon);
           beacons.push(beacon);
         }
       }
       scene.add(bldgInst);
       disposables.push(skyTex, bldgGeo, bldgMat, beaconGeo, beaconMat);
-
-      // Distant City Highway Viaduct + Moving Traffic
-      const hwyGroup = new THREE.Group();
-      hwyGroup.position.set(29, -1.35, -36);
-      hwyGroup.rotation.y = Math.PI * 0.24;
-      scene.add(hwyGroup);
-
-      const hwyDeckGeo = new THREE.BoxGeometry(130, 0.45, 5.4);
-      const hwyDeckMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0x334155 : 0x050811,
-        roughness: 0.6,
-        metalness: 0.3,
-      });
-      const hwyDeck = new THREE.Mesh(hwyDeckGeo, hwyDeckMat);
-      hwyGroup.add(hwyDeck);
-
-      const hwyRailGeo = new THREE.BoxGeometry(130, 0.05, 0.05);
-      const hwyCyanMat = new THREE.MeshBasicMaterial({
-        color: isDay ? new THREE.Color(0.1, 0.55, 0.85) : new THREE.Color(0.18, 0.65, 0.95),
-      });
-      const hwyRedMat = new THREE.MeshBasicMaterial({
-        color: isDay ? new THREE.Color(0.85, 0.25, 0.25) : new THREE.Color(0.85, 0.2, 0.2),
-      });
-      const railFront = new THREE.Mesh(hwyRailGeo, hwyCyanMat);
-      railFront.position.set(0, 0.35, 2.65);
-      hwyGroup.add(railFront);
-      const railBack = new THREE.Mesh(hwyRailGeo, hwyRedMat);
-      railBack.position.set(0, 0.35, -2.65);
-      hwyGroup.add(railBack);
-      disposables.push(hwyDeckGeo, hwyDeckMat, hwyRailGeo, hwyCyanMat, hwyRedMat);
-
-      const streakHeadGeo = new THREE.BoxGeometry(isDay ? 1.5 : 1.9, isDay ? 0.26 : 0.07, isDay ? 0.5 : 0.22);
-      const streakTailGeo = new THREE.BoxGeometry(isDay ? 1.5 : 2.1, isDay ? 0.26 : 0.07, isDay ? 0.5 : 0.22);
-      const streakHeadMat = new THREE.MeshBasicMaterial({
-        color: isDay ? new THREE.Color(0.95, 0.98, 1.0) : new THREE.Color(0.95, 1.02, 1.2),
-      });
-      const streakTailMat = new THREE.MeshBasicMaterial({
-        color: isDay ? new THREE.Color(0.9, 0.25, 0.2) : new THREE.Color(1.15, 0.2, 0.18),
-      });
-      disposables.push(streakHeadGeo, streakTailGeo, streakHeadMat, streakTailMat);
-
-      const streakTotal = graphicsQuality === 'low' ? 10 : 20;
-      for (let i = 0; i < streakTotal; i++) {
-        const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-        const mesh = new THREE.Mesh(
-          dir === 1 ? streakHeadGeo : streakTailGeo,
-          dir === 1 ? streakHeadMat : streakTailMat,
-        );
-        const laneOffset = dir === 1 ? 1.0 + (i % 2) * 1.1 : -1.0 - (i % 2) * 1.1;
-        const pos = -50 + Math.random() * 100;
-        mesh.position.set(pos, 0.38, laneOffset);
-        hwyGroup.add(mesh);
-        trafficStreaks.push({
-          mesh,
-          laneOffset,
-          speed: 14 + Math.random() * 18,
-          pos,
-          dir,
-        });
-      }
     } else {
       const bayMat = new THREE.MeshStandardMaterial({
         color: isDay ? 0x475569 : 0x0c111e,
@@ -684,15 +678,6 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
 
       if (carMesh) {
         updateCarDynamics(carMesh, dt * (autoRotateRef.current ? 0.45 : 0), 0, t);
-      }
-
-      // Animate city traffic streaks across the night highway behind the overlook
-      for (let i = 0; i < trafficStreaks.length; i++) {
-        const s = trafficStreaks[i];
-        s.pos += s.dir * s.speed * dt;
-        if (s.pos > 54) s.pos = -54;
-        if (s.pos < -54) s.pos = 54;
-        s.mesh.position.x = s.pos;
       }
 
       // Pulse rooftop skyscraper aviation beacons subtly
